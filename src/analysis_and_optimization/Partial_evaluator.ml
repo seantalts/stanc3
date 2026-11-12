@@ -4,6 +4,15 @@ open Std
 open Middle
 
 exception Rejected of Location_span.t * string
+exception Integer_overflow
+
+let int32_min = Int64.of_int32 Int32.min_int
+let int32_max = Int64.of_int32 Int32.max_int
+
+let checked_int32 value =
+  if Int64.compare value int32_min < 0 || Int64.compare value int32_max > 0 then
+    raise Integer_overflow;
+  value
 
 let rec is_int query Expr.{pattern; _} =
   match pattern with
@@ -14,11 +23,13 @@ let rec is_int query Expr.{pattern; _} =
 let apply_prefix_operator_int (op : Operator.t) i =
   Expr.Pattern.Lit
     ( Int
-    , Int.to_string
-        (match op with
+    , Int64.to_string
+        (checked_int32
+        @@
+        match op with
         | PPlus -> i
-        | PMinus -> -i
-        | PNot -> if i = 0 then 1 else 0
+        | PMinus -> Int64.neg i
+        | PNot -> if Int64.equal i 0L then 1L else 0L
         | _ ->
             Common.ICE.(
               internal_errorf "Not an int prefix operator: %t" [Operator.pp $ op])
@@ -37,21 +48,24 @@ let apply_prefix_operator_real (op : Operator.t) i =
         [@coverage off])
 
 let apply_operator_int (op : Operator.t) i1 i2 =
+  let bool b = if b then 1L else 0L in
   Expr.Pattern.Lit
     ( Int
-    , Int.to_string
-        (match op with
-        | Plus -> i1 + i2
-        | Minus -> i1 - i2
-        | Times -> i1 * i2
-        | Divide | IntDivide -> i1 / i2
-        | Modulo -> Int.rem i1 i2
-        | Equals -> Bool.to_int (i1 = i2)
-        | NEquals -> Bool.to_int (i1 <> i2)
-        | Less -> Bool.to_int (i1 < i2)
-        | Leq -> Bool.to_int (i1 <= i2)
-        | Greater -> Bool.to_int (i1 > i2)
-        | Geq -> Bool.to_int (i1 >= i2)
+    , Int64.to_string
+        (checked_int32
+        @@
+        match op with
+        | Plus -> Int64.add i1 i2
+        | Minus -> Int64.sub i1 i2
+        | Times -> Int64.mul i1 i2
+        | Divide | IntDivide -> Int64.div i1 i2
+        | Modulo -> Int64.rem i1 i2
+        | Equals -> bool (Int64.equal i1 i2)
+        | NEquals -> bool (not (Int64.equal i1 i2))
+        | Less -> bool (Int64.compare i1 i2 < 0)
+        | Leq -> bool (Int64.compare i1 i2 <= 0)
+        | Greater -> bool (Int64.compare i1 i2 > 0)
+        | Geq -> bool (Int64.compare i1 i2 >= 0)
         | _ ->
             Common.ICE.(
               internal_errorf "Not an int operator: %t" [Operator.pp $ op])
@@ -272,18 +286,18 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                     FunApp (StanLib ("diag_pre_multiply", FnPlain), [v; e2'])
                     (* Constant folding for operators *)
                 | (PPlus | PMinus | PNot), [{pattern= Lit (Int, i); _}] ->
-                    apply_prefix_operator_int op (Int.of_string i)
+                    apply_prefix_operator_int op (Int64.of_string i)
                 | (PPlus | PMinus), [{pattern= Lit (Real, r); _}] ->
                     apply_prefix_operator_real op (Float.of_string r)
                 | ( (Divide | IntDivide | Modulo)
                   , [{meta= {type_= UInt; _}; _}; {pattern= Lit (Int, i2); _}] )
-                  when Int.of_string i2 = 0 ->
+                  when Int64.equal (Int64.of_string i2) 0L ->
                     raise (Rejected (e.meta.loc, "Integer division by zero"))
                 | ( ( Plus | Minus | Times | Divide | IntDivide | Modulo
                     | Equals | NEquals | Less | Leq | Greater | Geq )
                   , [{pattern= Lit (Int, i1); _}; {pattern= Lit (Int, i2); _}] )
                   ->
-                    apply_operator_int op (Int.of_string i1) (Int.of_string i2)
+                    apply_operator_int op (Int64.of_string i1) (Int64.of_string i2)
                 | ( (Plus | Minus | Times | Divide)
                   , ( [ {pattern= Lit (Real, i1); _}
                       ; {pattern= Lit (Real, i2); _} ]
@@ -848,7 +862,8 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
           Indexed (eval_expr e, List.map ~f:(Index.map eval_expr) l)) }
 
 and try_eval_expr ?(preserve_stability = false) expr =
-  try eval_expr ~preserve_stability expr with Rejected _ -> expr
+  try eval_expr ~preserve_stability expr
+  with Rejected _ | Integer_overflow -> expr
 
 let rec simplify_index_expr pattern =
   Expr.(
@@ -1067,7 +1082,9 @@ let rec eval_stmt info Stmt.{pattern; meta} =
         let info, els = eval_stmt info els in
         (erase_stmt info thn, IfElse (cond, thn, Some els) |> swrap)
     | other -> (info, Stmt.Pattern.map expr Fun.id other |> swrap)
-  with Rejected (loc, m) ->
+  with
+  | Integer_overflow -> (erase_stmt info {pattern; meta}, {pattern; meta})
+  | Rejected (loc, m) ->
     ( info
     , { pattern= NRFunApp (CompilerInternal FnReject, [Expr.Helpers.str m])
       ; meta= loc } )
