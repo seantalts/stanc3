@@ -21,4 +21,14 @@ let recognized_annotation a args target =
                    "Annotation '%@%s' can only be applied to functions, but \
                     was applied here to type %a."
                    a Middle.UnsizedType.pp type_)))
+  | "latent", [] -> (
+      match target with
+      | Variable _ -> Ok ()
+      | Function _ ->
+          Error
+            (Some
+               (fun ppf () ->
+                 Fmt.pf ppf
+                   "Annotation '%@%s' can only be applied to variables."
+                   a)))
   | _ -> Error None
