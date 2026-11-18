@@ -519,7 +519,7 @@ let initialized_vars_transfer
      and type properties = string Set.Poly.t)
 
 (** The transfer function for a live variables analysis *)
-let live_variables_transfer
+let live_variables_transfer (never_kill : string Set.Poly.t)
     (flowgraph_to_mir : Stmt.Located.Non_recursive.t LabelMap.t) =
   (module struct
     type labels = int
@@ -542,7 +542,9 @@ let live_variables_transfer
          |Profile _ | Block _ | SList _
          |Assignment (_, _, _) ->
             Set.Poly.empty in
-      transfer_gen_kill p gen kill
+      transfer_gen_kill p
+        (Set.Poly.diff gen never_kill)
+        (Set.Poly.diff kill never_kill)
   end : TRANSFER_FUNCTION
     with type labels = int
      and type properties = string Set.Poly.t)
@@ -980,7 +982,7 @@ let globals (prog : Program.Typed.t) =
 
 (** Monotone framework instance for live_variables analysis. Expects reverse
     flowgraph. *)
-let live_variables_mfp initial
+let live_variables_mfp never_kill
     (module Rev_Flowgraph : Monotone_framework_sigs.FLOWGRAPH
       with type labels = int)
     (flowgraph_to_mir : Stmt.Located.Non_recursive.t LabelMap.t) =
@@ -988,11 +990,12 @@ let live_variables_mfp initial
     (module struct
       type vals = string
 
-      let initial = initial
+      let initial = Set.Poly.empty
     end : INITIALTYPE
       with type vals = string) in
   let (module Lattice) = powerset_lattice variables in
-  let (module Transfer) = live_variables_transfer flowgraph_to_mir in
+  let (module Transfer) =
+    live_variables_transfer never_kill flowgraph_to_mir in
   let (module Mf) =
     monotone_framework (module Rev_Flowgraph) (module Lattice) (module Transfer)
   in

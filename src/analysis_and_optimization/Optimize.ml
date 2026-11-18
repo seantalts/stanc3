@@ -1207,12 +1207,12 @@ let dead_code_elimination (mir : Program.Typed.t) =
          flowgraph *)
       let live_variables_s =
         (LabelMap.find i live_variables).Monotone_framework_sigs.entry in
+      let is_live x =
+        Set.Poly.mem x live_variables_s || Set.Poly.mem x globals in
       match stmt with
       | Stmt.Pattern.Assignment (lhs, _, rhs) ->
-          let lhs_name = Stmt.Helpers.lhs_variable lhs in
           if
-            Set.Poly.mem lhs_name live_variables_s
-            || Set.Poly.mem lhs_name globals
+            is_live (Stmt.Helpers.lhs_variable lhs)
             || cannot_remove_expr rhs
             || List.exists
                  ~f:(idx_any cannot_remove_expr)
@@ -1220,11 +1220,10 @@ let dead_code_elimination (mir : Program.Typed.t) =
           then stmt
           else Skip
       | Decl ({decl_id; initialize= Assign e; _} as decl_pat)
-        when not (Set.Poly.mem decl_id live_variables_s || cannot_remove_expr e)
-        ->
+        when not (is_live decl_id || cannot_remove_expr e) ->
           Decl {decl_pat with initialize= Uninit}
       | Decl ({decl_id; initialize= Default; _} as decl_pat)
-        when not (Set.Poly.mem decl_id live_variables_s) ->
+        when not (is_live decl_id) ->
           Decl {decl_pat with initialize= Uninit}
       | Decl _ | TargetPE _ | JacobianPE _
        |NRFunApp (_, _)
