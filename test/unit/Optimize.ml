@@ -2379,7 +2379,7 @@ let%expect_test "partial evaluation" =
             int i;
             FnPrint__(3);
             FnPrint__((i + 3));
-            FnPrint__(log1m(i));
+            FnPrint__(log((1 - i)));
           }
         }
       }
@@ -2657,6 +2657,50 @@ let%expect_test "partial evaluation keeps the bounds of an indexed slice" =
     generate_quantities {
       if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
       if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
+let%expect_test "partial evaluation keeps the domain of log and bernoulli_rng" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        real x;
+        int n;
+      }
+      generated quantities {
+        print(log(1 - x));
+        print(log(1 + x));
+        print(log(falling_factorial(x, n)));
+        print(log(rising_factorial(x, n)));
+        print(bernoulli_rng(inv_logit(x)));
+      }
+      |}
+  in
+  let mir = partial_evaluation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    input_vars {
+      real x;
+      int n;
+    }
+
+    prepare_data {
+      data real x;
+      data int n;
+    }
+
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+      FnPrint__(log((promote(1, real, data) - x)));
+      FnPrint__(log((promote(1, real, data) + x)));
+      FnPrint__(log(falling_factorial(x, n)));
+      FnPrint__(log(rising_factorial(x, n)));
+      FnPrint__(bernoulli_rng(inv_logit(x)));
     }
     |}]
 
@@ -2968,16 +3012,16 @@ model {
           target += inv_square(x_vector);
           target += log1m_exp(x_vector);
           target += log1m_inv_logit(x_vector);
-          target += log1m(x_matrix);
+          target += log((promote(1, real, data) - x_matrix));
           target += log1m_exp(x_vector);
           target += log1m_inv_logit(x_vector);
-          target += log1m(x_matrix);
+          target += log((1. - x_matrix));
           target += log1p_exp(x_vector);
-          target += log1p(x_matrix);
+          target += log((promote(1, real, data) + x_matrix));
           target += log_determinant(x_matrix);
           target += log_diff_exp(34., 34.);
-          target += log_falling_factorial(5., 23);
-          target += log_rising_factorial(5., 23);
+          target += log(falling_factorial(5., 23));
+          target += log(rising_factorial(5., 23));
           target += log_inv_logit(34.);
           target += log_softmax(x_vector);
           target += log_sum_exp(x_vector);

@@ -626,8 +626,8 @@ seq_cprob(const T0__& gamma_arg__, std::ostream* pstream__) {
         stan::model::index_uni(n));
       current_statement__ = 51;
       log_residual_prob = (log_residual_prob +
-        stan::math::log1m(
-          stan::model::rvalue(gamma, "gamma", stan::model::index_uni(n))));
+        stan::math::log((1 -
+          stan::model::rvalue(gamma, "gamma", stan::model::index_uni(n)))));
     }
     current_statement__ = 54;
     return stan::math::exp(log_cprob);
@@ -1847,7 +1847,7 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
               stan::model::index_uni(inline_seq_cprob_n14__));
             current_statement__ = 51;
             inline_seq_cprob_log_residual_prob13__ = (inline_seq_cprob_log_residual_prob13__
-              + stan::math::log1m(gamma[(inline_seq_cprob_n14__ - 1)]));
+              + stan::math::log((1 - gamma[(inline_seq_cprob_n14__ - 1)])));
           }
           current_statement__ = 54;
           stan::model::assign(inline_seq_cprob_return10__,

@@ -1018,8 +1018,8 @@ seq_cprob(const T0__& gamma_arg__, std::ostream* pstream__) {
           + 0), "assigning variable log_cprob", stan::model::index_uni(1));
         current_statement__ = 47;
         log_residual_prob = (0 +
-          stan::math::log1m(
-            stan::model::rvalue(gamma, "gamma", stan::model::index_uni(1))));
+          stan::math::log((1 -
+            stan::model::rvalue(gamma, "gamma", stan::model::index_uni(1)))));
         for (int n = 2; n <= lcm72__; ++n) {
           current_statement__ = 48;
           stan::model::assign(log_cprob,
@@ -1029,8 +1029,8 @@ seq_cprob(const T0__& gamma_arg__, std::ostream* pstream__) {
             stan::model::index_uni(n));
           current_statement__ = 47;
           log_residual_prob = (log_residual_prob +
-            stan::math::log1m(
-              stan::model::rvalue(gamma, "gamma", stan::model::index_uni(n))));
+            stan::math::log((1 -
+              stan::model::rvalue(gamma, "gamma", stan::model::index_uni(n)))));
         }
       }
       current_statement__ = 51;
@@ -3408,7 +3408,7 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
               stan::model::index_uni(1));
             current_statement__ = 47;
             inline_seq_cprob_log_residual_prob13__ = (0 +
-              stan::math::log1m(lcm83__));
+              stan::math::log((1 - lcm83__)));
             for (int inline_seq_cprob_n14__ = 2; inline_seq_cprob_n14__ <=
                  lcm98__; ++inline_seq_cprob_n14__) {
               current_statement__ = 48;
@@ -3419,7 +3419,8 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
                 stan::model::index_uni(inline_seq_cprob_n14__));
               current_statement__ = 47;
               inline_seq_cprob_log_residual_prob13__ = (inline_seq_cprob_log_residual_prob13__
-                + stan::math::log1m(gamma[(inline_seq_cprob_n14__ - 1)]));
+                +
+                stan::math::log((1 - gamma[(inline_seq_cprob_n14__ - 1)])));
             }
           }
           current_statement__ = 51;
