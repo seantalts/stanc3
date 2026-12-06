@@ -2505,6 +2505,67 @@ let%expect_test "partial evaluation keeps matrix times log a matrix product" =
     }
     |}]
 
+let%expect_test "partial evaluation does not fold to a non-finite real" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      model {
+        print(1.0 / 4.0);
+        print(1.0 / 0.0);
+        print(0.0 / 0.0);
+        print(-1e400);
+      }
+      |}
+  in
+  let mir = partial_evaluation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    log_prob {
+      {
+        FnPrint__(0.25);
+        FnPrint__((1.0 / 0.0));
+        FnPrint__((0.0 / 0.0));
+        FnPrint__(-(1e400));
+      }
+    }
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
+let%expect_test "constant propagation does not fold to a non-finite real" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      model {
+        real b = 1.0 / 0.0;
+        print(b);
+      }
+      |}
+  in
+  let mir = constant_propagation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    log_prob {
+      {
+        real b;
+        b = (1.0 / 0.0);
+        FnPrint__(b);
+      }
+    }
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
 let%expect_test "try partially evaluate" =
   let mir =
     reset_and_mir_of_string
