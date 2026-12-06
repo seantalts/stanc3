@@ -301,10 +301,7 @@ let rec extract_nonderived_admatrix_types
         extract_nonderived_admatrix_types expr
     | Var (_ : string) | Lit ((_ : Expr.Pattern.litType), (_ : string)) ->
         [(adlevel, type_)]
-    | TernaryIf (_, texpr, fexpr) ->
-        List.concat
-          [ extract_nonderived_admatrix_types texpr
-          ; extract_nonderived_admatrix_types fexpr ]
+    | TernaryIf _ -> []
     | EAnd (lhs, rhs) | EOr (lhs, rhs) ->
         List.concat
           [ extract_nonderived_admatrix_types lhs
@@ -344,15 +341,28 @@ and extract_nonderived_admatrix_types_fun (kind : 'a Fun_kind.t)
 
 (** Checks if a list of types contains at least on ad matrix or if everything is
     derived from data *)
+let is_ad_matrix (ad, ut) =
+  UnsizedType.is_autodifftype ad && UnsizedType.is_eigen_type ut
+
 let contains_at_least_one_ad_matrix_or_all_data
     (fun_args : UnsizedType.argumentlist) =
   List.is_empty fun_args
-  || List.exists
-       ~f:(fun x ->
-         UnsizedType.is_autodifftype (fst x)
-         && UnsizedType.is_eigen_type (snd x))
-       fun_args
+  || List.exists ~f:is_ad_matrix fun_args
   || List.for_all ~f:(fun x -> UnsizedType.is_dataonlytype (fst x)) fun_args
+
+(** Whether a matrix valued expression gets its value from a matrix ternary with
+    an autodiffable branch *)
+let rec contains_matrix_ternary Expr.{pattern; meta} =
+  UnsizedType.contains_eigen_type meta.Expr.Typed.Meta.type_
+  &&
+  match pattern with
+  | TernaryIf (_, texpr, fexpr) ->
+      UnsizedType.is_autodifftype texpr.meta.adlevel
+      || UnsizedType.is_autodifftype fexpr.meta.adlevel
+  | _ ->
+      Expr.Pattern.fold
+        (fun acc e -> acc || contains_matrix_ternary e)
+        false pattern
 
 (** Query to find the initial set of objects in statements that cannot be SoA.
     This is mostly recursive over expressions and statements, with the exception
@@ -441,9 +451,19 @@ let rec query_initial_demotable_stmt (in_loop : bool) (acc : string Set.Poly.t)
             is_nonzero_subset
               ~subset:(query_var_eigen_names rhs)
               ~set:rhs_demotable_names in
+          (* LHS (4) *)
+          let is_rhs_aos_ternary =
+            match (UnsizedType.contains_eigen_type type_, adlevel) with
+            | true, UnsizedType.AutoDiffable ->
+                contains_matrix_ternary rhs
+                && not
+                     (List.exists ~f:is_ad_matrix
+                        (extract_nonderived_admatrix_types rhs))
+            | _ -> false in
           if
             is_all_rhs_aos || is_rhs_not_promoteable_to_soa
             || Option.is_some non_supported_func_name
+            || is_rhs_aos_ternary
           then (
             let rhs_set = query_var_eigen_names rhs in
             if is_all_rhs_aos then
@@ -457,6 +477,9 @@ let rec query_initial_demotable_stmt (in_loop : bool) (acc : string Set.Poly.t)
                   (AssignmentUnsupportedFunction
                      (fname, name, Set.Poly.to_list rhs_set))
             | None -> ());
+            if is_rhs_aos_ternary then
+              user_warning_op loc
+                (UsedTernary (name :: Set.Poly.to_list rhs_set));
             Set.Poly.add name (Set.Poly.union tuple_demotions rhs_set))
           else tuple_demotions
         else tuple_demotions in
