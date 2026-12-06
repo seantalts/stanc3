@@ -5151,3 +5151,37 @@ let%expect_test "vectorize: a user function in a loop bound is called once" =
       }
     }
     |}]
+
+let print_decl_inits stmts =
+  let rec go Stmt.{pattern; _} =
+    match pattern with
+    | Stmt.Pattern.Decl {decl_id; initialize; _} ->
+        let init =
+          match initialize with
+          | Stmt.Pattern.Uninit -> "Uninit"
+          | Default -> "Default"
+          | Assign _ -> "Assign" in
+        print_endline (decl_id ^ ": " ^ init)
+    | p -> Stmt.Pattern.fold (fun () _ -> ()) (fun () s -> go s) () p in
+  List.iter ~f:go stmts
+
+let%expect_test "allow uninitialized decls: tuple component assignment" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      parameters { real mu; }
+      generated quantities {
+        tuple(real, real) t;
+        t.1 = mu;
+        tuple(real, real) u;
+        u = (mu, mu);
+      }
+      |}
+  in
+  let mir = allow_uninitialized_decls mir in
+  print_decl_inits mir.generate_quantities;
+  [%expect {|
+    mu: Default
+    t: Default
+    u: Uninit
+    |}]
