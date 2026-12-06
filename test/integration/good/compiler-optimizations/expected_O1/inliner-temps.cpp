@@ -65,7 +65,8 @@ sign_fix(const T0__& a_arg__, std::ostream* pstream__) {
     stan::math::validate_non_negative_index("out", "d", d);
     current_statement__ = 6;
     stan::math::validate_non_negative_index("out", "d", d);
-    Eigen::Matrix<local_scalar_t__,-1,-1> out;
+    Eigen::Matrix<local_scalar_t__,-1,-1> out =
+      Eigen::Matrix<local_scalar_t__,-1,-1>(d, d);
     current_statement__ = 7;
     stan::model::assign(out, a, "assigning variable out");
     current_statement__ = 12;
@@ -311,7 +312,9 @@ class inliner_temps_model final : public model_base_crtp<inliner_temps_model> {
         current_statement__ = 6;
         stan::math::validate_non_negative_index("out", "d",
           inline_sign_fix_d6__);
-        Eigen::Matrix<local_scalar_t__,-1,-1> inline_sign_fix_out7__;
+        Eigen::Matrix<local_scalar_t__,-1,-1> inline_sign_fix_out7__ =
+          Eigen::Matrix<local_scalar_t__,-1,-1>(inline_sign_fix_d6__,
+            inline_sign_fix_d6__);
         current_statement__ = 7;
         stan::model::assign(inline_sign_fix_out7__, inline_sign_fix_a_arg5__,
           "assigning variable inline_sign_fix_out7__");

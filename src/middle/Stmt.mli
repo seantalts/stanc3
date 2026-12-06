@@ -29,7 +29,9 @@ module Pattern : sig
   and 'e lbase = LVariable of string | LTupleProjection of 'e lvalue * int
   [@@deriving sexp_of, map, fold]
 
-  and 'a decl_init = Uninit | Default | Assign of 'a
+  (** [Uninit] declares an empty object. [Unfilled] declares an object with its
+      sizes but does not need its values set. *)
+  and 'a decl_init = Uninit | Unfilled | Default | Assign of 'a
   [@@deriving sexp_of, map, fold]
 
   val fold_map :

@@ -484,13 +484,15 @@ class off_small_model final : public model_base_crtp<off_small_model> {
       current_statement__ = 1;
       beta = in__.read<local_scalar_t__>();
       out__.write(beta);
-      Eigen::Matrix<local_scalar_t__,-1,1> eta1;
+      Eigen::Matrix<local_scalar_t__,-1,1> eta1 =
+        Eigen::Matrix<local_scalar_t__,-1,1>(J);
       current_statement__ = 2;
       stan::model::assign(eta1,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(J),
         "assigning variable eta1");
       out__.write(eta1);
-      Eigen::Matrix<local_scalar_t__,-1,1> eta2;
+      Eigen::Matrix<local_scalar_t__,-1,1> eta2 =
+        Eigen::Matrix<local_scalar_t__,-1,1>(J);
       current_statement__ = 3;
       stan::model::assign(eta2,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(J),

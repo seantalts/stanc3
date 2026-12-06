@@ -311,7 +311,8 @@ class ad_level_failing_model final : public model_base_crtp<ad_level_failing_mod
         std::vector<std::vector<local_scalar_t__>>(N_t,
           std::vector<local_scalar_t__>(4, DUMMY_VAR__));
       {
-        std::vector<local_scalar_t__> theta;
+        std::vector<local_scalar_t__> theta =
+          std::vector<local_scalar_t__>(5, DUMMY_VAR__);
         current_statement__ = 6;
         stan::model::assign(theta,
           std::vector<local_scalar_t__>{beta,
@@ -417,7 +418,8 @@ class ad_level_failing_model final : public model_base_crtp<ad_level_failing_mod
         std::vector<std::vector<local_scalar_t__>>(N_t,
           std::vector<local_scalar_t__>(4, DUMMY_VAR__));
       {
-        std::vector<local_scalar_t__> theta;
+        std::vector<local_scalar_t__> theta =
+          std::vector<local_scalar_t__>(5, DUMMY_VAR__);
         current_statement__ = 6;
         stan::model::assign(theta,
           std::vector<local_scalar_t__>{beta,
@@ -543,7 +545,8 @@ class ad_level_failing_model final : public model_base_crtp<ad_level_failing_mod
         return ;
       }
       {
-        std::vector<double> theta;
+        std::vector<double> theta =
+          std::vector<double>(5, std::numeric_limits<double>::quiet_NaN());
         current_statement__ = 6;
         stan::model::assign(theta,
           std::vector<local_scalar_t__>{beta,

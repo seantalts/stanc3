@@ -187,7 +187,8 @@ class ad_level_disconnected_function_model final : public model_base_crtp<ad_lev
       stan::model::assign(empty_user_func_aos,
         inline_empty_user_func_return7__,
         "assigning variable empty_user_func_aos");
-      Eigen::Matrix<local_scalar_t__,-1,-1> int_aos_mul_aos;
+      Eigen::Matrix<local_scalar_t__,-1,-1> int_aos_mul_aos =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 4;
       stan::model::assign(int_aos_mul_aos,
         stan::math::multiply(static_cast<double>(stan::math::rows(row_soa)),
@@ -261,7 +262,11 @@ class ad_level_disconnected_function_model final : public model_base_crtp<ad_lev
       stan::model::assign(empty_user_func_aos,
         inline_empty_user_func_return4__,
         "assigning variable empty_user_func_aos");
-      stan::math::var_value<Eigen::Matrix<double,-1,-1>> int_aos_mul_aos;
+      stan::math::var_value<Eigen::Matrix<double,-1,-1>> int_aos_mul_aos =
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                             10,
+                                                             std::numeric_limits<double>::quiet_NaN(
+                                                               )));
       current_statement__ = 4;
       stan::model::assign(int_aos_mul_aos,
         stan::math::multiply(static_cast<double>(stan::math::rows(row_soa)),
@@ -380,7 +385,8 @@ class ad_level_disconnected_function_model final : public model_base_crtp<ad_lev
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,-1> row_soa;
+      Eigen::Matrix<local_scalar_t__,-1,-1> row_soa =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 1;
       stan::model::assign(row_soa,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10),

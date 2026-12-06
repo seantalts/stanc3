@@ -297,13 +297,15 @@ class expr_prop_fail_model final : public model_base_crtp<expr_prop_fail_model> 
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> mu;
+      Eigen::Matrix<local_scalar_t__,-1,1> mu =
+        Eigen::Matrix<local_scalar_t__,-1,1>(2);
       current_statement__ = 1;
       stan::model::assign(mu,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(2),
         "assigning variable mu");
       out__.write_free_ordered(mu);
-      std::vector<local_scalar_t__> sigma;
+      std::vector<local_scalar_t__> sigma =
+        std::vector<local_scalar_t__>(2, DUMMY_VAR__);
       current_statement__ = 2;
       stan::model::assign(sigma, in__.read<std::vector<local_scalar_t__>>(2),
         "assigning variable sigma");

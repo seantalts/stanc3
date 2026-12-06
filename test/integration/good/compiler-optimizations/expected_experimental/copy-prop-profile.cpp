@@ -249,7 +249,8 @@ class copy_prop_profile_model final : public model_base_crtp<copy_prop_profile_m
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,-1> X;
+      Eigen::Matrix<local_scalar_t__,-1,-1> X =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(N, N);
       current_statement__ = 1;
       stan::model::assign(X,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(N, N),

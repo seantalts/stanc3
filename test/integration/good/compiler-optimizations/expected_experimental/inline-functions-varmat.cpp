@@ -148,7 +148,8 @@ class inline_functions_varmat_model final : public model_base_crtp<inline_functi
       current_statement__ = 2;
       auto p_multi_ret_vec =
         in__.template read<Eigen::Matrix<local_scalar_t__,-1,1>>(5);
-      Eigen::Matrix<local_scalar_t__,-1,1> tp_single_ret_vec;
+      Eigen::Matrix<local_scalar_t__,-1,1> tp_single_ret_vec =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 3;
       stan::model::assign(tp_single_ret_vec, p_single_ret_vec,
         "assigning variable tp_single_ret_vec");
@@ -215,7 +216,10 @@ class inline_functions_varmat_model final : public model_base_crtp<inline_functi
       auto p_multi_ret_vec =
         in__.template read<
           stan::math::var_value<Eigen::Matrix<double,-1,1>>>(5);
-      stan::math::var_value<Eigen::Matrix<double,-1,1>> tp_single_ret_vec;
+      stan::math::var_value<Eigen::Matrix<double,-1,1>> tp_single_ret_vec =
+        stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(5,
+                                                            std::numeric_limits<double>::quiet_NaN(
+                                                              )));
       current_statement__ = 3;
       stan::model::assign(tp_single_ret_vec, p_single_ret_vec,
         "assigning variable tp_single_ret_vec");
@@ -360,13 +364,15 @@ class inline_functions_varmat_model final : public model_base_crtp<inline_functi
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> p_single_ret_vec;
+      Eigen::Matrix<local_scalar_t__,-1,1> p_single_ret_vec =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 1;
       stan::model::assign(p_single_ret_vec,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(5),
         "assigning variable p_single_ret_vec");
       out__.write(p_single_ret_vec);
-      Eigen::Matrix<local_scalar_t__,-1,1> p_multi_ret_vec;
+      Eigen::Matrix<local_scalar_t__,-1,1> p_multi_ret_vec =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 2;
       stan::model::assign(p_multi_ret_vec,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(5),

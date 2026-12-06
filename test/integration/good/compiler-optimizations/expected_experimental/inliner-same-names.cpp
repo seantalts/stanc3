@@ -45,7 +45,8 @@ foo(const T0__& oR_arg__, std::ostream* pstream__) {
       lcm1__ = stan::math::num_elements(oR);
       current_statement__ = 3;
       stan::math::validate_non_negative_index("R", "ot", lcm1__);
-      Eigen::Matrix<local_scalar_t__,-1,1> R;
+      Eigen::Matrix<local_scalar_t__,-1,1> R =
+        Eigen::Matrix<local_scalar_t__,-1,1>(stan::math::num_elements(oR));
       current_statement__ = 8;
       stan::model::assign(R, oR, "assigning variable R");
       current_statement__ = 9;

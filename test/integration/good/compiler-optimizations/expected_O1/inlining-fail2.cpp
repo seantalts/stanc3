@@ -395,7 +395,8 @@ jolly_seber_lp(const T0__& y, const T1__& first, const T2__& last,
     current_statement__ = 87;
     stan::math::validate_non_negative_index("qgamma", "n_occasions",
       n_occasions);
-    Eigen::Matrix<local_scalar_t__,-1,1> qgamma;
+    Eigen::Matrix<local_scalar_t__,-1,1> qgamma =
+      Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
     current_statement__ = 88;
     stan::model::assign(qgamma, stan::math::subtract(1.0, gamma),
       "assigning variable qgamma");
@@ -404,7 +405,8 @@ jolly_seber_lp(const T0__& y, const T1__& first, const T2__& last,
       current_statement__ = 89;
       stan::math::validate_non_negative_index("qp", "n_occasions",
         n_occasions);
-      Eigen::Matrix<local_scalar_t__,-1,1> qp;
+      Eigen::Matrix<local_scalar_t__,-1,1> qp =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
       current_statement__ = 90;
       stan::model::assign(qp,
         stan::math::subtract(1.0,
@@ -949,7 +951,8 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
           stan::math::validate_non_negative_index("qgamma", "n_occasions",
             inline_jolly_seber_lp_n_occasions49__);
           Eigen::Matrix<local_scalar_t__,-1,1>
-            inline_jolly_seber_lp_qgamma50__;
+            inline_jolly_seber_lp_qgamma50__ =
+            Eigen::Matrix<local_scalar_t__,-1,1>(inline_jolly_seber_lp_n_occasions49__);
           current_statement__ = 88;
           stan::model::assign(inline_jolly_seber_lp_qgamma50__,
             stan::math::subtract(1.0, gamma),
@@ -961,7 +964,9 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
             current_statement__ = 89;
             stan::math::validate_non_negative_index("qp", "n_occasions",
               inline_jolly_seber_lp_n_occasions49__);
-            Eigen::Matrix<local_scalar_t__,-1,1> inline_jolly_seber_lp_qp51__;
+            Eigen::Matrix<local_scalar_t__,-1,1>
+              inline_jolly_seber_lp_qp51__ =
+              Eigen::Matrix<local_scalar_t__,-1,1>(inline_jolly_seber_lp_n_occasions49__);
             current_statement__ = 90;
             stan::model::assign(inline_jolly_seber_lp_qp51__,
               stan::math::subtract(1.0,
@@ -1356,7 +1361,8 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
           stan::math::validate_non_negative_index("qgamma", "n_occasions",
             inline_jolly_seber_lp_n_occasions31__);
           Eigen::Matrix<local_scalar_t__,-1,1>
-            inline_jolly_seber_lp_qgamma32__;
+            inline_jolly_seber_lp_qgamma32__ =
+            Eigen::Matrix<local_scalar_t__,-1,1>(inline_jolly_seber_lp_n_occasions31__);
           current_statement__ = 88;
           stan::model::assign(inline_jolly_seber_lp_qgamma32__,
             stan::math::subtract(1.0, gamma),
@@ -1368,7 +1374,9 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
             current_statement__ = 89;
             stan::math::validate_non_negative_index("qp", "n_occasions",
               inline_jolly_seber_lp_n_occasions31__);
-            Eigen::Matrix<local_scalar_t__,-1,1> inline_jolly_seber_lp_qp33__;
+            Eigen::Matrix<local_scalar_t__,-1,1>
+              inline_jolly_seber_lp_qp33__ =
+              Eigen::Matrix<local_scalar_t__,-1,1>(inline_jolly_seber_lp_n_occasions31__);
             current_statement__ = 90;
             stan::model::assign(inline_jolly_seber_lp_qp33__,
               stan::math::subtract(1.0,
@@ -1990,13 +1998,15 @@ class inlining_fail2_model final : public model_base_crtp<inlining_fail2_model> 
       current_statement__ = 2;
       mean_p = in__.read<local_scalar_t__>();
       out__.write_free_lub(0, 1, mean_p);
-      Eigen::Matrix<local_scalar_t__,-1,1> gamma;
+      Eigen::Matrix<local_scalar_t__,-1,1> gamma =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
       current_statement__ = 3;
       stan::model::assign(gamma,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_occasions),
         "assigning variable gamma");
       out__.write_free_lub(0, 1, gamma);
-      Eigen::Matrix<local_scalar_t__,-1,1> epsilon;
+      Eigen::Matrix<local_scalar_t__,-1,1> epsilon =
+        Eigen::Matrix<local_scalar_t__,-1,1>(epsilon_1dim__);
       current_statement__ = 4;
       stan::model::assign(epsilon,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(epsilon_1dim__),

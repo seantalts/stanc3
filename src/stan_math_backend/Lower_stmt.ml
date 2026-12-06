@@ -132,6 +132,16 @@ let lower_assign_sized st adtype (initialize : 'a Stmt.Pattern.decl_init) =
   | Assign e -> Some (lower_expr e)
   | Default -> Some (initialize_value st adtype)
   | Uninit -> None
+  | Unfilled -> (
+      let open Cpp.DSL in
+      match (adtype, st) with
+      | _, (SInt | SReal | SComplex) -> None
+      | DataOnly, (SVector (_, size) | SRowVector (_, size))
+       |AutoDiffable, (SVector (AoS, size) | SRowVector (AoS, size)) ->
+          Some (lower_st st adtype).:{lower_expr size}
+      | DataOnly, SMatrix (_, d1, d2) | AutoDiffable, SMatrix (AoS, d1, d2) ->
+          Some (lower_st st adtype).:{lower_expr d1; lower_expr d2}
+      | _ -> Some (initialize_value st adtype))
 
 let lower_sized_decl name st adtype initialize =
   let ut = SizedType.to_unsized st in
@@ -224,7 +234,7 @@ let rec lower_statement Stmt.{pattern; meta} : stmt list =
   let location =
     match pattern with
     | Block _ | SList _
-     |Decl {initialize= Default | Uninit; _}
+     |Decl {initialize= Default | Uninit | Unfilled; _}
      |Skip | Break | Continue ->
         []
     | _ -> Numbering.assign_loc meta in
@@ -386,4 +396,27 @@ module Testing = struct
       std::vector<Eigen::Matrix<double,-1,-1>>(4,
         Eigen::Matrix<double,-1,-1>::Constant(2, 3,
           std::numeric_limits<double>::quiet_NaN()))) |}]
+
+  let%expect_test "unfilled decls keep their sizes" =
+    let int = Expr.Helpers.int in
+    List.iter
+      ~f:(fun (st, adtype) ->
+        Fmt.str "@[<v>%a@]"
+          (Fmt.option Cpp.Printing.pp_expr)
+          (lower_assign_sized st adtype Stmt.Pattern.Unfilled)
+        |> print_endline)
+      [ (SizedType.SReal, UnsizedType.AutoDiffable)
+      ; (SMatrix (AoS, int 2, int 3), DataOnly)
+      ; (SVector (AoS, int 2), AutoDiffable)
+      ; (SVector (SoA, int 2), AutoDiffable); (SArray (SReal, int 3), DataOnly)
+      ];
+    [%expect
+      {|
+      Eigen::Matrix<double,-1,-1>(2, 3)
+      Eigen::Matrix<local_scalar_t__,-1,1>(2)
+      stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(2,
+                                                          std::numeric_limits<double>::quiet_NaN(
+                                                            )))
+      std::vector<double>(3, std::numeric_limits<double>::quiet_NaN())
+      |}]
 end

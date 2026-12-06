@@ -207,7 +207,8 @@ class lcm_fails_model final : public model_base_crtp<lcm_fails_model> {
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      std::vector<local_scalar_t__> theta;
+      std::vector<local_scalar_t__> theta =
+        std::vector<local_scalar_t__>(J, DUMMY_VAR__);
       current_statement__ = 1;
       stan::model::assign(theta, in__.read<std::vector<local_scalar_t__>>(J),
         "assigning variable theta");

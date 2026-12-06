@@ -31,7 +31,7 @@ module Pattern = struct
   and 'e lbase = LVariable of string | LTupleProjection of 'e lvalue * int
   [@@deriving sexp_of, map, fold]
 
-  and 'a decl_init = Uninit | Default | Assign of 'a
+  and 'a decl_init = Uninit | Unfilled | Default | Assign of 'a
   [@@deriving sexp_of, map, fold]
 
   let fold_map f_expr f_stmt acc = function
@@ -100,7 +100,7 @@ module Pattern = struct
         | Assign e ->
             Fmt.pf ppf "@[<hov 2>%a%a@ %s = %a;@]" UnsizedType.pp_autodifftype
               decl_adtype (Type.pp pp_e) decl_type decl_id pp_e e
-        | Uninit | Default ->
+        | Uninit | Unfilled | Default ->
             Fmt.pf ppf "@[<hov 2>%a%a@ %s;@]" UnsizedType.pp_autodifftype
               decl_adtype (Type.pp pp_e) decl_type decl_id)
 end
