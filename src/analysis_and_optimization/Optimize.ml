@@ -1215,6 +1215,10 @@ and vectorize_stmt_inner outer_info Stmt.{pattern; meta} :
       else
         ( {loop_info with writes= Set.Poly.add lhs loop_info.writes}
         , {pattern; meta} )
+  | Decl {decl_id; _} ->
+      let loop_info, pattern = collect_reads outer_info pattern in
+      ( {loop_info with writes= Set.Poly.add decl_id loop_info.writes}
+      , {pattern; meta} )
   | Break | Continue -> ({outer_info with breaks= true}, {pattern; meta})
   | NRFunApp ((UserDefined (_, FnTarget) | StanLib (_, FnTarget)), _) ->
       (* An [_lp] function can read [target()] *)

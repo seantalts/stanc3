@@ -5443,3 +5443,50 @@ let%expect_test "vectorize: a loop that can return keeps the loop" =
       }
     }
     |}]
+
+let%expect_test "vectorize: a variable declared in the loop body stays in it" =
+  print_vectorized
+    {|
+      data {
+        int<lower=0> N;
+        vector[N] y;
+      }
+      model {
+        vector[N] z;
+        for (i in 1 : N) {
+          real t;
+          z[i] = y[i] + t;
+        }
+        for (i in 1 : N) {
+          real s = y[i];
+          z[i] = 2 * s;
+        }
+        for (i in 1 : N) {
+          vector[N] u;
+          u[i] = y[i];
+        }
+        print(z);
+      }
+      |};
+  [%expect
+    {|
+    {
+      FnValidateSize__("z", "N", N);
+      vector[N] z;
+      for(i in 1:N) {
+        real t;
+        z[i] = (y[i] + t);
+      }
+      for(i in 1:N) {
+        real s;
+        s = y[i];
+        z[i] = (promote(2, real, data) * s);
+      }
+      for(i in 1:N) {
+        FnValidateSize__("u", "N", N);
+        vector[N] u;
+        u[i] = y[i];
+      }
+      FnPrint__(z);
+    }
+    |}]
