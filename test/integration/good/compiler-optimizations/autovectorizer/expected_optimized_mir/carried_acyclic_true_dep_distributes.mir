@@ -25,8 +25,10 @@ log_prob {
     FnValidateSize__("y7", "N", N);
     vector[N] y7;
     y7 = v0;
-    v7[2:N] = x[2:N];
-    y7[2:N] = v7[(2 - 1):(N - 1)];
+    if((N >= 2)) {
+      v7[2:N] = x[2:N];
+      y7[2:N] = v7[(2 - 1):(N - 1)];
+    }
     target += (sum(v7) + sum(y7));
   } }
 
@@ -38,8 +40,10 @@ rev_log_prob {
     FnValidateSize__("y7", "N", N);
     vector[N] y7;
     y7 = v0;
-    v7[2:N] = x[2:N];
-    y7[2:N] = v7[(2 - 1):(N - 1)];
+    if((N >= 2)) {
+      v7[2:N] = x[2:N];
+      y7[2:N] = v7[(2 - 1):(N - 1)];
+    }
     target += (sum(v7) + sum(y7));
   } }
 

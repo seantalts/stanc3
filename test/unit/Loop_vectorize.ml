@@ -9,9 +9,11 @@ let print_vectorized prog =
   Gensym.reset_danger_use_cautiously ();
   Loop_vectorize.reporting := true;
   let mir = Loop_vectorize.vectorize_loops (Test_utils.mir_of_string prog) in
-  Fmt.pr "@[<v>%a@]@."
-    (Fmt.list ~sep:Fmt.cut Stmt.Located.pp)
-    (Optimize.partial_evaluation mir).log_prob;
+  let mir = Optimize.partial_evaluation mir in
+  List.iter
+    (Fmt.pr "@[<v>%a@]@." (Program.pp_fun_def Stmt.Located.pp))
+    mir.functions_block;
+  Fmt.pr "@[<v>%a@]@." (Fmt.list ~sep:Fmt.cut Stmt.Located.pp) mir.log_prob;
   print_string (String.concat "" (Loop_vectorize.loop_reports ()))
 
 let%expect_test "Loop vectorization: an affine offset shifts the slice" =
@@ -33,7 +35,9 @@ let%expect_test "Loop vectorization: an affine offset shifts the slice" =
       FnValidateSize__("a", "N + 1", a_1dim__);
       vector[a_1dim__] a;
       a[1] = promote(0, real, var);
-      a[2:(N + 1)] = x;
+      if((N >= 1)) {
+        a[2:(N + 1)] = x;
+      }
     }
     loop at 'string', line 6, column 8 to line 8, column 9  (n in 1:N)
       S0  a[(n + 1)] = x[n];   hoisted
@@ -58,7 +62,9 @@ let%expect_test "Loop vectorization: a symbolic offset shifts both bounds" =
       data int v_1dim__ = (N + k);
       FnValidateSize__("v", "N + k", v_1dim__);
       vector[v_1dim__] v;
-      v[(1 + k):(N + k)] = x;
+      if((N >= 1)) {
+        v[(1 + k):(N + k)] = x;
+      }
     }
     loop at 'string', line 5, column 8 to line 7, column 9  (n in 1:N)
       S0  v[(n + k)] = x[n];   hoisted
@@ -83,7 +89,9 @@ let%expect_test "Loop vectorization: a self anti-dependence is one statement" =
       FnValidateSize__("a", "N", N);
       vector[N] a;
       a = x;
-      a[1:(N - 1)] = (a[2:((N - 1) + 1)] + promote(1, real, data));
+      if(((N - 1) >= 1)) {
+        a[1:(N - 1)] = (a[2:((N - 1) + 1)] + promote(1, real, data));
+      }
     }
     loop at 'string', line 5, column 8 to line 7, column 9  (n in 1:(N - 1))
       S0  a[n] = (a[(n + 1)] + promote(1, real, data));   hoisted
@@ -113,8 +121,10 @@ let%expect_test "Loop vectorization: a backward anti edge reverses the order" =
       a = rep_vector(promote(0, real, data), (N + 1));
       FnValidateSize__("b", "N", N);
       vector[N] b;
-      b[:] = a[2:(N + 1)];
-      a[1:N] = x;
+      if((N >= 1)) {
+        b[:] = a[2:(N + 1)];
+        a[1:N] = x;
+      }
     }
     loop at 'string', line 6, column 8 to line 9, column 9  (n in 1:N)
       S0  b[n] = a[(n + 1)];   hoisted
@@ -176,6 +186,60 @@ let%expect_test "Loop vectorization: a scalar sum is refused as a reduction" =
     }
     loop at 'string', line 5, column 8 to line 7, column 9  (n in 1:N)
       S0  s = (s + x[n]);   sequential: a reduction into s
+      edges: none
+      blocks: [S0]
+    |}]
+
+let%expect_test "Loop vectorization: a loop with no iterations runs nothing" =
+  print_vectorized
+    {|
+      parameters { real mu; }
+      model {
+        for (i in 3:1) target += normal_lpdf(mu | 1, 2);
+      }
+    |};
+  [%expect
+    {|
+    real mu;
+    {
+      if(0) {
+        target += (-1 * normal_lpdf(mu, promote(1, real, data),
+                                    promote(2, real, data)));
+      }
+    }
+    loop at 'string', line 4, column 8 to column 56  (i in 3:1)
+      S0  target += normal_lpdf(mu, promote(1, real, data), promote(2, real, data));   hoisted
+      edges: none
+      blocks: [S0]
+    |}]
+
+let%expect_test "Loop vectorization: an inner loop may run no iterations" =
+  print_vectorized
+    {|
+      data { int N; }
+      parameters { vector[N] x; }
+      model {
+        for (i in 1:N) for (j in (i + 2):N) target += normal_lpdf(x[i] | 0, 2);
+      }
+    |};
+  [%expect
+    {|
+    vector[N] x;
+    {
+      for(i in 1:N) {
+        if((N >= (i + 2))) {
+          target += ((N - ((i + 2) - 1)) * normal_lpdf(x[i],
+                                                       promote(0, real, data),
+                                                       promote(2, real, data)));
+        }
+      }
+    }
+    loop at 'string', line 5, column 23 to column 79  (j in (i + 2):N)
+      S0  target += normal_lpdf(x[i], promote(0, real, data), promote(2, real, data));   hoisted
+      edges: none
+      blocks: [S0]
+    loop at 'string', line 5, column 8 to column 79  (i in 1:N)
+      S0  if((N >= (i + 2))) { target += ((N - ((i + 2) - 1)) * normal_lpdf(x[i], promote(0, real, data), ...   sequential: if statement
       edges: none
       blocks: [S0]
     |}]

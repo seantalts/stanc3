@@ -281,6 +281,9 @@ let fuse_sequential (graph : loop_graph)
     body changes the range. Then the pi-blocks are decided in emission order and
     the sequential blocks fused; a sequential block is the loop restricted to
     the block's leaves in lexical order, so every dependence among them holds.
+    The emitted statements run inside [if (upper >= lower)], since a vector
+    statement would otherwise also run when the loop runs no iterations; the
+    guard is left out when both bounds are literals and the range is not empty.
     The loop itself comes back when nothing widened. *)
 let decide (mir : Program.Typed.t) (loop : Stmt.Located.t) ~loopvar ~lower
     ~upper ~body : string Lazy.t * Stmt.Located.t =
@@ -328,9 +331,22 @@ let decide (mir : Program.Typed.t) (loop : Stmt.Located.t) ~loopvar ~lower
         if List.for_all blocks ~f:(fun (_, vector) -> Option.is_none vector)
         then (report, loop)
         else
-          match List.map (fuse_sequential graph blocks) ~f:emit with
-          | [stmt] -> (report, stmt)
-          | stmts -> (report, {loop with pattern= SList stmts}))
+          let stmts = List.map (fuse_sequential graph blocks) ~f:emit in
+          let always_runs =
+            match (lower.pattern, upper.pattern) with
+            | Lit (Int, lo), Lit (Int, hi) ->
+                Int.of_string hi >= Int.of_string lo
+            | _ -> false in
+          match stmts with
+          | [stmt] when always_runs -> (report, stmt)
+          | _ when always_runs -> (report, {loop with pattern= SList stmts})
+          | _ ->
+              let nonempty = Expr.Helpers.binop upper Geq lower in
+              ( report
+              , { loop with
+                  pattern=
+                    IfElse (nonempty, {loop with pattern= Block stmts}, None) }
+              ))
 
 (* ---- The walk and the report (design section 7.13) ---- *)
 

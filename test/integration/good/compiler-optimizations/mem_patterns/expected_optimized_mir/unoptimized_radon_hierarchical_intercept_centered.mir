@@ -410,130 +410,143 @@ vector[N] muj: SoA
            (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
         (meta <opaque>))
        ((pattern
-         (SList
-          (((pattern
-             (Assignment
-              ((LVariable muj)
-               ((Between
-                 ((pattern (Lit Int 1))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                 ((pattern (Var N))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
-              UVector
-              ((pattern
-                (FunApp (Operator Plus)
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var alpha))
-                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((MultiIndex
-                       ((pattern
-                         (Indexed
-                          ((pattern (Var county_idx))
+         (IfElse
+          ((pattern
+            (FunApp (Operator Geq)
+             (((pattern (Var N)) (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+              ((pattern (Lit Int 1))
+               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+          ((pattern
+            (Block
+             (((pattern
+                (Assignment
+                 ((LVariable muj)
+                  ((Between
+                    ((pattern (Lit Int 1))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                    ((pattern (Var N))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+                 UVector
+                 ((pattern
+                   (FunApp (Operator Plus)
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var alpha))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((MultiIndex
+                          ((pattern
+                            (Indexed
+                             ((pattern (Var county_idx))
+                              (meta
+                               ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))
+                             ((Between
+                               ((pattern (Lit Int 1))
+                                (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                               ((pattern (Var N))
+                                (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                            (meta
-                            ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))
-                          ((Between
-                            ((pattern (Lit Int 1))
-                             (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                            ((pattern (Var N))
-                             (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                        (meta ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern
-                    (FunApp (Operator Times)
-                     (((pattern
-                        (Indexed
-                         ((pattern (Var log_uppm))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                         ((Between
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                           ((pattern (Var N))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                      ((pattern
-                        (Indexed
-                         ((pattern (Var beta))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                         ((Single
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>))
-           ((pattern
-             (Assignment
-              ((LVariable mu)
-               ((Between
-                 ((pattern (Lit Int 1))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                 ((pattern (Var N))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
-              UVector
-              ((pattern
-                (FunApp (Operator Plus)
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var muj))
+                            ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern
-                    (FunApp (Operator Times)
-                     (((pattern
-                        (Indexed
-                         ((pattern (Var floor_measure))
+                     ((pattern
+                       (FunApp (Operator Times)
+                        (((pattern
+                           (Indexed
+                            ((pattern (Var log_uppm))
+                             (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                            ((Between
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                              ((pattern (Var N))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                           (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                         ((Between
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                           ((pattern (Var N))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                      ((pattern
-                        (Indexed
-                         ((pattern (Var beta))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                         ((Single
-                           ((pattern (Lit Int 2))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>))
-           ((pattern
-             (TargetPE
+                         ((pattern
+                           (Indexed
+                            ((pattern (Var beta))
+                             (meta
+                              ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                            ((Single
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>))
               ((pattern
-                (FunApp (StanLib normal_lpdf (FnDist Density Normalized))
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var log_radon))
+                (Assignment
+                 ((LVariable mu)
+                  ((Between
+                    ((pattern (Lit Int 1))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                    ((pattern (Var N))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+                 UVector
+                 ((pattern
+                   (FunApp (Operator Plus)
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var muj))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                     ((pattern
+                       (FunApp (Operator Times)
+                        (((pattern
+                           (Indexed
+                            ((pattern (Var floor_measure))
+                             (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                            ((Between
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                              ((pattern (Var N))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                         ((pattern
+                           (Indexed
+                            ((pattern (Var beta))
+                             (meta
+                              ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                            ((Single
+                              ((pattern (Lit Int 2))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>))
+              ((pattern
+                (TargetPE
+                 ((pattern
+                   (FunApp (StanLib normal_lpdf (FnDist Density Normalized))
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var log_radon))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                  ((pattern
-                    (Indexed
-                     ((pattern (Var mu))
+                     ((pattern
+                       (Indexed
+                        ((pattern (Var mu))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern (Var sigma_y))
-                   (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>)))))
+                     ((pattern (Var sigma_y))
+                      (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>)))))
+           (meta <opaque>))
+          ()))
         (meta <opaque>)))))
     (meta <opaque>))))
  (reverse_mode_log_prob
@@ -745,130 +758,143 @@ vector[N] muj: SoA
            (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
         (meta <opaque>))
        ((pattern
-         (SList
-          (((pattern
-             (Assignment
-              ((LVariable muj)
-               ((Between
-                 ((pattern (Lit Int 1))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                 ((pattern (Var N))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
-              UVector
-              ((pattern
-                (FunApp (Operator Plus)
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var alpha))
-                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((MultiIndex
-                       ((pattern
-                         (Indexed
-                          ((pattern (Var county_idx))
+         (IfElse
+          ((pattern
+            (FunApp (Operator Geq)
+             (((pattern (Var N)) (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+              ((pattern (Lit Int 1))
+               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+          ((pattern
+            (Block
+             (((pattern
+                (Assignment
+                 ((LVariable muj)
+                  ((Between
+                    ((pattern (Lit Int 1))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                    ((pattern (Var N))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+                 UVector
+                 ((pattern
+                   (FunApp (Operator Plus)
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var alpha))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((MultiIndex
+                          ((pattern
+                            (Indexed
+                             ((pattern (Var county_idx))
+                              (meta
+                               ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))
+                             ((Between
+                               ((pattern (Lit Int 1))
+                                (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                               ((pattern (Var N))
+                                (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                            (meta
-                            ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))
-                          ((Between
-                            ((pattern (Lit Int 1))
-                             (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                            ((pattern (Var N))
-                             (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                        (meta ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern
-                    (FunApp (Operator Times)
-                     (((pattern
-                        (Indexed
-                         ((pattern (Var log_uppm))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                         ((Between
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                           ((pattern (Var N))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                      ((pattern
-                        (Indexed
-                         ((pattern (Var beta))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                         ((Single
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>))
-           ((pattern
-             (Assignment
-              ((LVariable mu)
-               ((Between
-                 ((pattern (Lit Int 1))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                 ((pattern (Var N))
-                  (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
-              UVector
-              ((pattern
-                (FunApp (Operator Plus)
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var muj))
+                            ((type_ (UArray UInt)) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern
-                    (FunApp (Operator Times)
-                     (((pattern
-                        (Indexed
-                         ((pattern (Var floor_measure))
+                     ((pattern
+                       (FunApp (Operator Times)
+                        (((pattern
+                           (Indexed
+                            ((pattern (Var log_uppm))
+                             (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                            ((Between
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                              ((pattern (Var N))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                           (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                         ((Between
-                           ((pattern (Lit Int 1))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                           ((pattern (Var N))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                      ((pattern
-                        (Indexed
-                         ((pattern (Var beta))
-                          (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                         ((Single
-                           ((pattern (Lit Int 2))
-                            (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                       (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>))
-           ((pattern
-             (TargetPE
+                         ((pattern
+                           (Indexed
+                            ((pattern (Var beta))
+                             (meta
+                              ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                            ((Single
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>))
               ((pattern
-                (FunApp (StanLib normal_lpdf (FnDist Density Normalized))
-                 (((pattern
-                    (Indexed
-                     ((pattern (Var log_radon))
+                (Assignment
+                 ((LVariable mu)
+                  ((Between
+                    ((pattern (Lit Int 1))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                    ((pattern (Var N))
+                     (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly)))))))
+                 UVector
+                 ((pattern
+                   (FunApp (Operator Plus)
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var muj))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                     ((pattern
+                       (FunApp (Operator Times)
+                        (((pattern
+                           (Indexed
+                            ((pattern (Var floor_measure))
+                             (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                            ((Between
+                              ((pattern (Lit Int 1))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                              ((pattern (Var N))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                         ((pattern
+                           (Indexed
+                            ((pattern (Var beta))
+                             (meta
+                              ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                            ((Single
+                              ((pattern (Lit Int 2))
+                               (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
+                          (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                      (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>))
+              ((pattern
+                (TargetPE
+                 ((pattern
+                   (FunApp (StanLib normal_lpdf (FnDist Density Normalized))
+                    (((pattern
+                       (Indexed
+                        ((pattern (Var log_radon))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel DataOnly))))
-                  ((pattern
-                    (Indexed
-                     ((pattern (Var mu))
+                     ((pattern
+                       (Indexed
+                        ((pattern (Var mu))
+                         (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
+                        ((Between
+                          ((pattern (Lit Int 1))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
+                          ((pattern (Var N))
+                           (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
                       (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                     ((Between
-                       ((pattern (Lit Int 1))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))
-                       ((pattern (Var N))
-                        (meta ((type_ UInt) (loc <opaque>) (adlevel DataOnly))))))))
-                   (meta ((type_ UVector) (loc <opaque>) (adlevel AutoDiffable))))
-                  ((pattern (Var sigma_y))
-                   (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
-               (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
-            (meta <opaque>)))))
+                     ((pattern (Var sigma_y))
+                      (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable)))))))
+                  (meta ((type_ UReal) (loc <opaque>) (adlevel AutoDiffable))))))
+               (meta <opaque>)))))
+           (meta <opaque>))
+          ()))
         (meta <opaque>)))))
     (meta <opaque>))))
  (generate_quantities

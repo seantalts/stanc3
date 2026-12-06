@@ -19,8 +19,10 @@ log_prob {
     vector[N] a2;
     FnValidateSize__("b2", "N", N);
     vector[N] b2;
-    a2[2:N] = (a2[2:N] + c[2:N]);
-    b2[2:N] = (a2[(2 - 1):(N - 1)] + promote(1, real, data));
+    if((N >= 2)) {
+      a2[2:N] = (a2[2:N] + c[2:N]);
+      b2[2:N] = (a2[(2 - 1):(N - 1)] + promote(1, real, data));
+    }
     target += (sum(a2) + sum(b2));
   } }
 
@@ -30,8 +32,10 @@ rev_log_prob {
     vector[N] a2;
     FnValidateSize__("b2", "N", N);
     vector[N] b2;
-    a2[2:N] = (a2[2:N] + c[2:N]);
-    b2[2:N] = (a2[(2 - 1):(N - 1)] + promote(1, real, data));
+    if((N >= 2)) {
+      a2[2:N] = (a2[2:N] + c[2:N]);
+      b2[2:N] = (a2[(2 - 1):(N - 1)] + promote(1, real, data));
+    }
     target += (sum(a2) + sum(b2));
   } }
 

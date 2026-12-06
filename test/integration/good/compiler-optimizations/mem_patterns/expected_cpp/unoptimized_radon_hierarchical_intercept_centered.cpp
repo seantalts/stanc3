@@ -214,33 +214,37 @@ class unoptimized_radon_hierarchical_intercept_centered_model final : public
         current_statement__ = 14;
         lp_accum__.add(stan::math::normal_lpdf<propto__>(alpha, mu_alpha,
                          sigma_alpha));
-        current_statement__ = 15;
-        stan::model::assign(muj,
-          stan::math::add(
-            stan::model::rvalue(alpha, "alpha",
-              stan::model::index_multi(
-                stan::model::rvalue(county_idx, "county_idx",
-                  stan::model::index_min_max(1, N)))),
-            stan::math::multiply(
-              stan::model::rvalue(log_uppm, "log_uppm",
+        current_statement__ = 18;
+        if (stan::math::logical_gte(N, 1)) {
+          current_statement__ = 15;
+          stan::model::assign(muj,
+            stan::math::add(
+              stan::model::rvalue(alpha, "alpha",
+                stan::model::index_multi(
+                  stan::model::rvalue(county_idx, "county_idx",
+                    stan::model::index_min_max(1, N)))),
+              stan::math::multiply(
+                stan::model::rvalue(log_uppm, "log_uppm",
+                  stan::model::index_min_max(1, N)),
+                stan::model::rvalue(beta, "beta", stan::model::index_uni(1)))),
+            "assigning variable muj", stan::model::index_min_max(1, N));
+          current_statement__ = 16;
+          stan::model::assign(mu,
+            stan::math::add(
+              stan::model::rvalue(muj, "muj",
                 stan::model::index_min_max(1, N)),
-              stan::model::rvalue(beta, "beta", stan::model::index_uni(1)))),
-          "assigning variable muj", stan::model::index_min_max(1, N));
-        current_statement__ = 16;
-        stan::model::assign(mu,
-          stan::math::add(
-            stan::model::rvalue(muj, "muj", stan::model::index_min_max(1, N)),
-            stan::math::multiply(
-              stan::model::rvalue(floor_measure, "floor_measure",
-                stan::model::index_min_max(1, N)),
-              stan::model::rvalue(beta, "beta", stan::model::index_uni(2)))),
-          "assigning variable mu", stan::model::index_min_max(1, N));
-        current_statement__ = 17;
-        lp_accum__.add(stan::math::normal_lpdf<false>(
-                         stan::model::rvalue(log_radon, "log_radon",
-                           stan::model::index_min_max(1, N)),
-                         stan::model::rvalue(mu, "mu",
-                           stan::model::index_min_max(1, N)), sigma_y));
+              stan::math::multiply(
+                stan::model::rvalue(floor_measure, "floor_measure",
+                  stan::model::index_min_max(1, N)),
+                stan::model::rvalue(beta, "beta", stan::model::index_uni(2)))),
+            "assigning variable mu", stan::model::index_min_max(1, N));
+          current_statement__ = 17;
+          lp_accum__.add(stan::math::normal_lpdf<false>(
+                           stan::model::rvalue(log_radon, "log_radon",
+                             stan::model::index_min_max(1, N)),
+                           stan::model::rvalue(mu, "mu",
+                             stan::model::index_min_max(1, N)), sigma_y));
+        }
       }
     } catch (const std::exception& e) {
       stan::lang::rethrow_located(e, locations_array__[current_statement__]);
@@ -318,33 +322,37 @@ class unoptimized_radon_hierarchical_intercept_centered_model final : public
         current_statement__ = 14;
         lp_accum__.add(stan::math::normal_lpdf<propto__>(alpha, mu_alpha,
                          sigma_alpha));
-        current_statement__ = 15;
-        stan::model::assign(muj,
-          stan::math::add(
-            stan::model::rvalue(alpha, "alpha",
-              stan::model::index_multi(
-                stan::model::rvalue(county_idx, "county_idx",
-                  stan::model::index_min_max(1, N)))),
-            stan::math::multiply(
-              stan::model::rvalue(log_uppm, "log_uppm",
+        current_statement__ = 18;
+        if (stan::math::logical_gte(N, 1)) {
+          current_statement__ = 15;
+          stan::model::assign(muj,
+            stan::math::add(
+              stan::model::rvalue(alpha, "alpha",
+                stan::model::index_multi(
+                  stan::model::rvalue(county_idx, "county_idx",
+                    stan::model::index_min_max(1, N)))),
+              stan::math::multiply(
+                stan::model::rvalue(log_uppm, "log_uppm",
+                  stan::model::index_min_max(1, N)),
+                stan::model::rvalue(beta, "beta", stan::model::index_uni(1)))),
+            "assigning variable muj", stan::model::index_min_max(1, N));
+          current_statement__ = 16;
+          stan::model::assign(mu,
+            stan::math::add(
+              stan::model::rvalue(muj, "muj",
                 stan::model::index_min_max(1, N)),
-              stan::model::rvalue(beta, "beta", stan::model::index_uni(1)))),
-          "assigning variable muj", stan::model::index_min_max(1, N));
-        current_statement__ = 16;
-        stan::model::assign(mu,
-          stan::math::add(
-            stan::model::rvalue(muj, "muj", stan::model::index_min_max(1, N)),
-            stan::math::multiply(
-              stan::model::rvalue(floor_measure, "floor_measure",
-                stan::model::index_min_max(1, N)),
-              stan::model::rvalue(beta, "beta", stan::model::index_uni(2)))),
-          "assigning variable mu", stan::model::index_min_max(1, N));
-        current_statement__ = 17;
-        lp_accum__.add(stan::math::normal_lpdf<false>(
-                         stan::model::rvalue(log_radon, "log_radon",
-                           stan::model::index_min_max(1, N)),
-                         stan::model::rvalue(mu, "mu",
-                           stan::model::index_min_max(1, N)), sigma_y));
+              stan::math::multiply(
+                stan::model::rvalue(floor_measure, "floor_measure",
+                  stan::model::index_min_max(1, N)),
+                stan::model::rvalue(beta, "beta", stan::model::index_uni(2)))),
+            "assigning variable mu", stan::model::index_min_max(1, N));
+          current_statement__ = 17;
+          lp_accum__.add(stan::math::normal_lpdf<false>(
+                           stan::model::rvalue(log_radon, "log_radon",
+                             stan::model::index_min_max(1, N)),
+                           stan::model::rvalue(mu, "mu",
+                             stan::model::index_min_max(1, N)), sigma_y));
+        }
       }
     } catch (const std::exception& e) {
       stan::lang::rethrow_located(e, locations_array__[current_statement__]);

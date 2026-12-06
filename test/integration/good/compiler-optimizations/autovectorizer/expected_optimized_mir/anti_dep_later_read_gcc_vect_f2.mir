@@ -21,8 +21,10 @@ log_prob {
     data int ib2_1dim__ = (N + 1);
     FnValidateSize__("ib2", "N + 1", ib2_1dim__);
     vector[ib2_1dim__] ib2;
-    ib2[1:N] = ia2[(1 + 1):(N + 1)];
-    ia2[1:N] = x[1:N];
+    if((N >= 1)) {
+      ib2[1:N] = ia2[(1 + 1):(N + 1)];
+      ia2[1:N] = x[1:N];
+    }
     target += (sum(ia2) + sum(ib2));
   } }
 
@@ -34,8 +36,10 @@ rev_log_prob {
     data int ib2_1dim__ = (N + 1);
     FnValidateSize__("ib2", "N + 1", ib2_1dim__);
     vector[ib2_1dim__] ib2;
-    ib2[1:N] = ia2[(1 + 1):(N + 1)];
-    ia2[1:N] = x[1:N];
+    if((N >= 1)) {
+      ib2[1:N] = ia2[(1 + 1):(N + 1)];
+      ia2[1:N] = x[1:N];
+    }
     target += (sum(ia2) + sum(ib2));
   } }
 

@@ -41,8 +41,10 @@ log_prob {
       FnValidateSize__("b1", "N", N);
       vector[N] b1;
       b1 = b0;
-      a1[(1 + 1):(N + 1)] = (b1[1:N] + e[1:N]);
-      a1[1:N] = (b1[1:N] + c[1:N]);
+      if((N >= 1)) {
+        a1[(1 + 1):(N + 1)] = (b1[1:N] + e[1:N]);
+        a1[1:N] = (b1[1:N] + c[1:N]);
+      }
       target += sum(a1);
     }
     {
@@ -131,8 +133,10 @@ rev_log_prob {
       FnValidateSize__("b1", "N", N);
       vector[N] b1;
       b1 = b0;
-      a1[(1 + 1):(N + 1)] = (b1[1:N] + e[1:N]);
-      a1[1:N] = (b1[1:N] + c[1:N]);
+      if((N >= 1)) {
+        a1[(1 + 1):(N + 1)] = (b1[1:N] + e[1:N]);
+        a1[1:N] = (b1[1:N] + c[1:N]);
+      }
       target += sum(a1);
     }
     {

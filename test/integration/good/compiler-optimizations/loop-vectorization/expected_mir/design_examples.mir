@@ -75,9 +75,11 @@ log_prob {
       vector[N] mu1;
       FnValidateSize__("muj1", "N", N);
       vector[N] muj1;
-      muj1[1:N] = (alpha[county_idx[1:N]] + (log_uppm[1:N] * beta[1]));
-      mu1[1:N] = (muj1[1:N] + (floor_measure[1:N] * beta[2]));
-      target += normal_lpdf(log_radon[1:N], mu1[1:N], sigma_y);
+      if((N >= 1)) {
+        muj1[1:N] = (alpha[county_idx[1:N]] + (log_uppm[1:N] * beta[1]));
+        mu1[1:N] = (muj1[1:N] + (floor_measure[1:N] * beta[2]));
+        target += normal_lpdf(log_radon[1:N], mu1[1:N], sigma_y);
+      }
     }
     {
       FnValidateSize__("mu2", "N", N);
@@ -85,8 +87,10 @@ log_prob {
       FnValidateSize__("v2", "N", N);
       vector[N] v2;
       v2 = v0;
-      mu2[1:N] = (v2[1:N] + promote(1, real, data));
-      v2[1:N] = x[1:N];
+      if((N >= 1)) {
+        mu2[1:N] = (v2[1:N] + promote(1, real, data));
+        v2[1:N] = x[1:N];
+      }
       target += (sum(mu2) + sum(v2));
     }
     {
@@ -96,8 +100,10 @@ log_prob {
       FnValidateSize__("y7", "N", N);
       vector[N] y7;
       y7 = v0;
-      v7[2:N] = x[2:N];
-      y7[2:N] = v7[(2 - 1):(N - 1)];
+      if((N >= 2)) {
+        v7[2:N] = x[2:N];
+        y7[2:N] = v7[(2 - 1):(N - 1)];
+      }
       target += (sum(v7) + sum(y7));
     }
     {
@@ -106,15 +112,19 @@ log_prob {
       v10 = rep_matrix(promote(0, real, data), N, 2);
       FnValidateSize__("w10", "N", N);
       vector[N] w10;
-      v10[1:N, 1] = x[1:N];
-      w10[1:N] = v10[1:N, 2];
+      if((N >= 1)) {
+        v10[1:N, 1] = x[1:N];
+        w10[1:N] = v10[1:N, 2];
+      }
       target += (sum(v10) + sum(w10));
     }
     {
       FnValidateSize__("a11", "N", N);
       vector[N] a11;
       a11 = a0;
-      a11[1:(N - 1)] = (a11[(1 + 1):((N - 1) + 1)] + promote(1, real, data));
+      if(((N - 1) >= 1)) {
+        a11[1:(N - 1)] = (a11[(1 + 1):((N - 1) + 1)] + promote(1, real, data));
+      }
       target += sum(a11);
     }
     {
@@ -124,23 +134,29 @@ log_prob {
       v12 = rep_vector(promote(0, real, data), (N + k));
       FnValidateSize__("y12", "N", N);
       vector[N] y12;
-      v12[(1 + k):(N + k)] = x[1:N];
-      y12[1:N] = (v12[(1 + k):(N + k)] * promote(2, real, data));
+      if((N >= 1)) {
+        v12[(1 + k):(N + k)] = x[1:N];
+        y12[1:N] = (v12[(1 + k):(N + k)] * promote(2, real, data));
+      }
       target += (sum(v12) + sum(y12));
     }
     {
       FnValidateSize__("mu3", "N", N);
       vector[N] mu3;
-      mu3[1:N] = (promote(2, real, data) * x[1:N]);
-      for(n in 1:N) FnPrint__(mu3[n]);
+      if((N >= 1)) {
+        mu3[1:N] = (promote(2, real, data) * x[1:N]);
+        for(n in 1:N) FnPrint__(mu3[n]);
+      }
       target += sum(mu3);
     }
     {
       FnValidateSize__("v4", "N", N);
       vector[N] v4;
       v4 = v0;
-      for(n in 1:N) FnPrint__(v4[n]);
-      v4[1:N] = x[1:N];
+      if((N >= 1)) {
+        for(n in 1:N) FnPrint__(v4[n]);
+        v4[1:N] = x[1:N];
+      }
       target += sum(v4);
     }
     {
@@ -222,9 +238,11 @@ rev_log_prob {
       vector[N] mu1;
       FnValidateSize__("muj1", "N", N);
       vector[N] muj1;
-      muj1[1:N] = (alpha[county_idx[1:N]] + (log_uppm[1:N] * beta[1]));
-      mu1[1:N] = (muj1[1:N] + (floor_measure[1:N] * beta[2]));
-      target += normal_lpdf(log_radon[1:N], mu1[1:N], sigma_y);
+      if((N >= 1)) {
+        muj1[1:N] = (alpha[county_idx[1:N]] + (log_uppm[1:N] * beta[1]));
+        mu1[1:N] = (muj1[1:N] + (floor_measure[1:N] * beta[2]));
+        target += normal_lpdf(log_radon[1:N], mu1[1:N], sigma_y);
+      }
     }
     {
       FnValidateSize__("mu2", "N", N);
@@ -232,8 +250,10 @@ rev_log_prob {
       FnValidateSize__("v2", "N", N);
       vector[N] v2;
       v2 = v0;
-      mu2[1:N] = (v2[1:N] + promote(1, real, data));
-      v2[1:N] = x[1:N];
+      if((N >= 1)) {
+        mu2[1:N] = (v2[1:N] + promote(1, real, data));
+        v2[1:N] = x[1:N];
+      }
       target += (sum(mu2) + sum(v2));
     }
     {
@@ -243,8 +263,10 @@ rev_log_prob {
       FnValidateSize__("y7", "N", N);
       vector[N] y7;
       y7 = v0;
-      v7[2:N] = x[2:N];
-      y7[2:N] = v7[(2 - 1):(N - 1)];
+      if((N >= 2)) {
+        v7[2:N] = x[2:N];
+        y7[2:N] = v7[(2 - 1):(N - 1)];
+      }
       target += (sum(v7) + sum(y7));
     }
     {
@@ -253,15 +275,19 @@ rev_log_prob {
       v10 = rep_matrix(promote(0, real, data), N, 2);
       FnValidateSize__("w10", "N", N);
       vector[N] w10;
-      v10[1:N, 1] = x[1:N];
-      w10[1:N] = v10[1:N, 2];
+      if((N >= 1)) {
+        v10[1:N, 1] = x[1:N];
+        w10[1:N] = v10[1:N, 2];
+      }
       target += (sum(v10) + sum(w10));
     }
     {
       FnValidateSize__("a11", "N", N);
       vector[N] a11;
       a11 = a0;
-      a11[1:(N - 1)] = (a11[(1 + 1):((N - 1) + 1)] + promote(1, real, data));
+      if(((N - 1) >= 1)) {
+        a11[1:(N - 1)] = (a11[(1 + 1):((N - 1) + 1)] + promote(1, real, data));
+      }
       target += sum(a11);
     }
     {
@@ -271,23 +297,29 @@ rev_log_prob {
       v12 = rep_vector(promote(0, real, data), (N + k));
       FnValidateSize__("y12", "N", N);
       vector[N] y12;
-      v12[(1 + k):(N + k)] = x[1:N];
-      y12[1:N] = (v12[(1 + k):(N + k)] * promote(2, real, data));
+      if((N >= 1)) {
+        v12[(1 + k):(N + k)] = x[1:N];
+        y12[1:N] = (v12[(1 + k):(N + k)] * promote(2, real, data));
+      }
       target += (sum(v12) + sum(y12));
     }
     {
       FnValidateSize__("mu3", "N", N);
       vector[N] mu3;
-      mu3[1:N] = (promote(2, real, data) * x[1:N]);
-      for(n in 1:N) FnPrint__(mu3[n]);
+      if((N >= 1)) {
+        mu3[1:N] = (promote(2, real, data) * x[1:N]);
+        for(n in 1:N) FnPrint__(mu3[n]);
+      }
       target += sum(mu3);
     }
     {
       FnValidateSize__("v4", "N", N);
       vector[N] v4;
       v4 = v0;
-      for(n in 1:N) FnPrint__(v4[n]);
-      v4[1:N] = x[1:N];
+      if((N >= 1)) {
+        for(n in 1:N) FnPrint__(v4[n]);
+        v4[1:N] = x[1:N];
+      }
       target += sum(v4);
     }
     {

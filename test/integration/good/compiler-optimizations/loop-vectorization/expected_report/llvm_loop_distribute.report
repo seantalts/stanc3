@@ -17,10 +17,9 @@ loop at '../llvm_loop_distribute.stan', line 71, column 6 to line 74, column 7  
   blocks: [S0]cyclic [S1]
 
 loop at '../llvm_loop_distribute.stan', line 70, column 4 to line 75, column 5  (i in 1:N)
-  S0  for(j in 1:J) ma3[i, (j + 1)] = ((ma3[i, j] + mb[i, j]) + mc[i, j]);   sequential: nested loop
-  S1  md3[i, 1:J] = (me[i, 1:J] .* mf[i, 1:J]);   sequential: index 1:J is already a slice
+  S0  if((J >= 1)) { for(j in 1:J) ma3[i, (j + 1)] = ((ma3[i, j] + mb[i, j]) + mc[i, j]); md3[i, 1:J] ...   sequential: if statement
   edges: none
-  blocks: [S0] [S1]
+  blocks: [S0]
 
 loop at '../llvm_loop_distribute.stan', line 88, column 4 to line 91, column 5  (n in 1:N)
   S0  a4[(n + 1)] = (a4[n] * b[n]);   sequential: recurrence

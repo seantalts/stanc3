@@ -17,20 +17,24 @@ log_prob {
   {
     FnValidateSize__("b", "N", N);
     vector[N] b;
-    for(i in 1:N) while(1) {
-      break;
+    if((N >= 1)) {
+      for(i in 1:N) while(1) {
+        break;
+      }
+      b[1:N] = exp(x[1:N]);
     }
-    b[1:N] = exp(x[1:N]);
   } }
 
 rev_log_prob {
   {
     FnValidateSize__("b", "N", N);
     vector[N] b;
-    for(i in 1:N) while(1) {
-      break;
+    if((N >= 1)) {
+      for(i in 1:N) while(1) {
+        break;
+      }
+      b[1:N] = exp(x[1:N]);
     }
-    b[1:N] = exp(x[1:N]);
   } }
 
 generate_quantities {

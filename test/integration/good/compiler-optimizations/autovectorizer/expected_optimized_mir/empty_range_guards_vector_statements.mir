@@ -1,0 +1,77 @@
+/* $ stanc -fvectorize-loops --debug-optimized-mir-pretty ../empty_range_guards_vector_statements.stan : [exit 0] */
+input_vars {
+  int N; }
+
+prepare_data {
+  data int N;
+  FnReadData__(N, context__, "N");
+  (FnCheck(trans(Lower 0))(var_name N)(var N))__(0);
+  FnValidateSize__("x", "N", N); }
+
+log_prob {
+  vector[N]
+    x = (FnReadParam(constrain Identity)(dims(N))(mem_pattern AoS))__(
+    );
+  real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+  {
+    for(i in 1:N) {
+      if((N >= (i + 2))) {
+        target += ((N - ((i + 2) - 1)) * normal_lpdf(x[i],
+                                                     promote(0, real, data),
+                                                     promote(2, real, data)));
+      }
+    }
+    if((1 >= 3)) {
+      target += ((1 - (3 - 1)) * normal_lpdf(mu, promote(1, real, data),
+                                             promote(2, real, data)));
+    }
+  } }
+
+rev_log_prob {
+  vector[N]
+    x = (FnReadParam(constrain Identity)(dims(N))(mem_pattern AoS))__(
+    );
+  real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+  {
+    for(i in 1:N) {
+      if((N >= (i + 2))) {
+        target += ((N - ((i + 2) - 1)) * normal_lpdf(x[i],
+                                                     promote(0, real, data),
+                                                     promote(2, real, data)));
+      }
+    }
+    if((1 >= 3)) {
+      target += ((1 - (3 - 1)) * normal_lpdf(mu, promote(1, real, data),
+                                             promote(2, real, data)));
+    }
+  } }
+
+generate_quantities {
+  data vector[N]
+    x = (FnReadParam(constrain Identity)(dims(N))(mem_pattern AoS))__(
+    );
+  data real
+    mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__(
+    );
+  (FnWriteParam(unconstrain_opt())(var x))__();
+  (FnWriteParam(unconstrain_opt())(var mu))__();
+  if(!(emit_transformed_parameters__ || emit_generated_quantities__)) {
+    return;
+  }
+  if(!(emit_generated_quantities__)) {
+    return;
+  } }
+
+transform_inits {
+  data int pos__;
+  pos__ = 1;
+  vector[N] x;
+  FnReadData__(x, context__, "x");
+  (FnWriteParam(unconstrain_opt(Identity))(var x))__();
+  real mu;
+  FnReadData__(mu, context__, "mu");
+  (FnWriteParam(unconstrain_opt(Identity))(var mu))__(); }
+output_vars {
+  parameters vector[N] x; //vector[N]
+  parameters real mu; //real
+}

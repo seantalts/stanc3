@@ -12,7 +12,9 @@ log_prob {
     data int a1_1dim__ = (N + 1);
     FnValidateSize__("a1", "N + 1", a1_1dim__);
     vector[a1_1dim__] a1;
-    a1[1:N] = (a1[(1 + 1):(N + 1)] + promote(1, real, data));
+    if((N >= 1)) {
+      a1[1:N] = (a1[(1 + 1):(N + 1)] + promote(1, real, data));
+    }
     target += sum(a1);
   } }
 
@@ -21,7 +23,9 @@ rev_log_prob {
     data int a1_1dim__ = (N + 1);
     FnValidateSize__("a1", "N + 1", a1_1dim__);
     vector[a1_1dim__] a1;
-    a1[1:N] = (a1[(1 + 1):(N + 1)] + promote(1, real, data));
+    if((N >= 1)) {
+      a1[1:N] = (a1[(1 + 1):(N + 1)] + promote(1, real, data));
+    }
     target += sum(a1);
   } }
 

@@ -3764,7 +3764,9 @@ let%expect_test "partial evaluation: transformed data sizes are trusted" =
     real mu;
     real sigma;
     {
-      target += normal_lpdf(w, mu, sigma);
+      if((N >= 1)) {
+        target += normal_lpdf(w, mu, sigma);
+      }
     }
     |}]
 
@@ -3824,7 +3826,9 @@ let%expect_test
       M = (N - 1);
       FnValidateSize__("z", "M", M);
       vector[M] z;
-      z[:] = y[1:M];
+      if((M >= 1)) {
+        z[:] = y[1:M];
+      }
       FnPrint__(z);
     }
     |}]
