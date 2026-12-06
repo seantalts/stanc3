@@ -1308,6 +1308,39 @@ let%expect_test "inline function or " =
     }
     |}]
 
+let%expect_test "ad-levels after inlining a function that returns a tuple" =
+  let mir =
+    reset_and_mir_with_passes
+      ["inlining"; "copy-propagation"; "ad-levels"]
+      {|
+functions {
+  tuple(real, real) f(real a) {
+    return (a, a);
+  }
+}
+parameters {
+  real mu;
+}
+model {
+  tuple(real, real) t = f(mu);
+  target += -0.5 * t.2 ^ 2;
+}
+      |}
+  in
+  print_log_prob mir;
+  [%expect {|
+    real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+    {
+      tuple_ad(var, var)tuple(real, real) t;
+      tuple_ad(var, var)tuple(real, real) inline_f_return3__;
+      {
+        inline_f_return3__ = FnMakeTuple__(mu, mu);
+      }
+      t = inline_f_return3__;
+      target += (-(0.5) * (inline_f_return3__.2 ^ 2));
+    }
+    |}]
+
 let%expect_test "unroll nested loop" =
   let mir =
     reset_and_mir_of_string
