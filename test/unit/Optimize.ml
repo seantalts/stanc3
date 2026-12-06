@@ -2697,6 +2697,50 @@ let%expect_test "constant propagation does not fold to a non-finite real" =
     }
     |}]
 
+let%expect_test "partial evaluation keeps the bounds of an indexed slice" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        vector[5] v;
+        int i;
+      }
+      model {
+        print(v[2:3][3]);
+        print(v[2:][i]);
+        print(v[:][i]);
+      }
+      |}
+  in
+  let mir = partial_evaluation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    input_vars {
+      vector[5] v;
+      int i;
+    }
+
+    prepare_data {
+      data vector[5] v;
+      data int i;
+    }
+
+    log_prob {
+      {
+        FnPrint__(v[2:3][3]);
+        FnPrint__(v[2:][i]);
+        FnPrint__(v[i]);
+      }
+    }
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
 let%expect_test "try partially evaluate" =
   let mir =
     reset_and_mir_of_string
