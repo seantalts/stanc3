@@ -24,17 +24,19 @@ let apply_prefix_operator_int (op : Operator.t) i =
               internal_errorf "Not an int prefix operator: %t" [Operator.pp $ op])
             [@coverage off]) )
 
+let real_lit r =
+  if Float.is_finite r then Some (Expr.Pattern.Lit (Real, Float.to_string r))
+  else None
+
 let apply_prefix_operator_real (op : Operator.t) i =
-  Expr.Pattern.Lit
-    ( Real
-    , Float.to_string
-        (match op with
-        | PPlus -> i
-        | PMinus -> -.i
-        | _ ->
-            Common.ICE.(
-              internal_errorf "Not a real prefix operator: %t" [Operator.pp $ op])
-            [@coverage off]) )
+  real_lit
+    (match op with
+    | PPlus -> i
+    | PMinus -> -.i
+    | _ ->
+        Common.ICE.(
+          internal_errorf "Not a real prefix operator: %t" [Operator.pp $ op])
+        [@coverage off])
 
 let apply_operator_int (op : Operator.t) i1 i2 =
   Expr.Pattern.Lit
@@ -58,18 +60,16 @@ let apply_operator_int (op : Operator.t) i1 i2 =
             [@coverage off]) )
 
 let apply_arithmetic_operator_real (op : Operator.t) r1 r2 =
-  Expr.Pattern.Lit
-    ( Real
-    , Float.to_string
-        (match op with
-        | Plus -> r1 +. r2
-        | Minus -> r1 -. r2
-        | Times -> r1 *. r2
-        | Divide -> r1 /. r2
-        | _ ->
-            Common.ICE.(
-              internal_errorf "Not a real operator: %t" [Operator.pp $ op])
-            [@coverage off]) )
+  real_lit
+    (match op with
+    | Plus -> r1 +. r2
+    | Minus -> r1 -. r2
+    | Times -> r1 *. r2
+    | Divide -> r1 /. r2
+    | _ ->
+        Common.ICE.(
+          internal_errorf "Not a real operator: %t" [Operator.pp $ op])
+        [@coverage off])
 
 let apply_logical_operator_real (op : Operator.t) r1 r2 =
   Expr.Pattern.Lit
@@ -281,6 +281,7 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                     apply_prefix_operator_int op (Int.of_string i)
                 | (PPlus | PMinus), [{pattern= Lit (Real, r); _}] ->
                     apply_prefix_operator_real op (Float.of_string r)
+                    |> Option.value ~default:(Expr.Pattern.FunApp (kind, l))
                 | ( (Divide | IntDivide | Modulo)
                   , [{meta= {type_= UInt; _}; _}; {pattern= Lit (Int, i2); _}] )
                   when Int.of_string i2 = 0 ->
@@ -298,6 +299,7 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                       ) ) ->
                     apply_arithmetic_operator_real op (Float.of_string i1)
                       (Float.of_string i2)
+                    |> Option.value ~default:(Expr.Pattern.FunApp (kind, l))
                 | ( (Equals | NEquals | Less | Leq | Greater | Geq)
                   , ( [ {pattern= Lit (Real, i1); _}
                       ; {pattern= Lit (Real, i2); _} ]
