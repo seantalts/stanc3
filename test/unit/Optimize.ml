@@ -2544,6 +2544,53 @@ let%expect_test "partial evaluation keeps integer arithmetic integer" =
     }
     |}]
 
+let%expect_test "partial evaluation keeps matrix times log a matrix product" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        matrix[2, 2] A;
+        matrix[2, 2] B;
+        real x;
+      }
+      model {
+        print(A * log(B));
+        print(x * log(B));
+        print(A * log(x));
+      }
+      |}
+  in
+  let mir = partial_evaluation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    input_vars {
+      matrix[2, 2] A;
+      matrix[2, 2] B;
+      real x;
+    }
+
+    prepare_data {
+      data matrix[2, 2] A;
+      data matrix[2, 2] B;
+      data real x;
+    }
+
+    log_prob {
+      {
+        FnPrint__((A * log(B)));
+        FnPrint__(lmultiply(x, B));
+        FnPrint__(lmultiply(A, x));
+      }
+    }
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
 let%expect_test "try partially evaluate" =
   let mir =
     reset_and_mir_of_string
