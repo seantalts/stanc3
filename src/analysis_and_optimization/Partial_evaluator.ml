@@ -1062,9 +1062,12 @@ let rec eval_stmt info Stmt.{pattern; meta} =
         let info, els = eval_stmt info els in
         (erase_stmt info thn, IfElse (cond, thn, Some els) |> swrap)
     | other -> (info, Stmt.Pattern.map expr Fun.id other |> swrap)
-  with Rejected (loc, m) ->
-    ( info
-    , { pattern= NRFunApp (CompilerInternal FnReject, [Expr.Helpers.str m])
-      ; meta= loc } )
+  with Rejected (loc, m) -> (
+    match pattern with
+    | Decl _ -> (info, swrap pattern)
+    | _ ->
+        ( info
+        , { pattern= NRFunApp (CompilerInternal FnReject, [Expr.Helpers.str m])
+          ; meta= loc } ))
 
 let eval_stmt s = eval_stmt empty_sizes s |> snd
