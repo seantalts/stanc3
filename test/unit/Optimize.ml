@@ -5217,7 +5217,6 @@ let%expect_test "allow uninitialized decls: tuple component assignment" =
     u: Unfilled
     |}]
 
-
 let print_rev_log_prob (mir : Program.Typed.t) =
   Fmt.str "@[<v>%a@]"
     Fmt.(list ~sep:cut Stmt.Located.pp)
@@ -5254,7 +5253,6 @@ let%expect_test "soa: rep_vector inside a tuple or array literal stays AoS" =
       target += FnMakeArray__(rep_vector(mu, 2), pav[1])[2][1];
     }
     |}]
-
 
 let%expect_test "soa: ternaries nested in another expression are inspected" =
   reset_and_mir_with_passes ["soa"]
@@ -5327,4 +5325,48 @@ let%expect_test "soa: assignment from a matrix ternary is AoS" =
     vector[2] y: AoS
     vector[2] z: SoA
     vector[2] w: SoA
+    |}]
+
+let%expect_test "vectorize: a lower bound that the body writes keeps the loop" =
+  print_vectorized
+    {|
+      data {
+        array[4] int three;
+        vector[4] w;
+      }
+      model {
+        array[4] int k = {1, 1, 1, 1};
+        vector[4] z = rep_vector(0, 4);
+        for (i in k[1] : 4) {
+          k[i] = three[i];
+          z[i] = w[i];
+        }
+        for (i in 1 : 4) {
+          for (j in k[i] : 4) {
+            z[j] = w[j];
+          }
+          k[i] = three[i];
+        }
+        print(k, z);
+      }
+      |};
+  [%expect
+    {|
+    {
+      array[int, 4] k;
+      k = FnMakeArray__(1, 1, 1, 1);
+      vector[4] z;
+      z = rep_vector(promote(0, real, data), 4);
+      for(i in k[1]:4) {
+        k[i] = three[i];
+        z[i] = w[i];
+      }
+      for(i in 1:4) {
+        if((4 >= k[i])) {
+          z[k[i]:4] = w[k[i]:4];
+        }
+        k[i] = three[i];
+      }
+      FnPrint__(k, z);
+    }
     |}]

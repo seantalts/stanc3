@@ -908,9 +908,9 @@ type conflicts =
   ; conflicts: string Set.Poly.t
   ; breaks: bool }
 
-let loop_init upper =
+let loop_init lower upper =
   { target= false
-  ; reads= expr_var_names_set upper
+  ; reads= Set.Poly.union (expr_var_names_set lower) (expr_var_names_set upper)
   ; writes= Set.Poly.empty
   ; conflicts= Set.Poly.empty
   ; breaks= false }
@@ -1147,6 +1147,7 @@ let vectorized_for_with ~row_private (meta : Stmt.Located.Meta.t)
   if
     conflict_info.breaks || calls_user_function lower
     || calls_user_function upper
+    || (not (Set.Poly.disjoint conflict_info.writes (expr_var_names_set lower)))
     || not (Set.Poly.disjoint conflict_info.writes (expr_var_names_set upper))
   then (For {loopvar; lower; upper; body} |> swrap, false)
   else
@@ -1176,7 +1177,7 @@ let vectorized_for (meta : Stmt.Located.Meta.t) (conflict_info : conflicts)
 let rec vectorize_stmt : Stmt.Located.t -> Stmt.Located.t = function
   | {pattern= For {loopvar; lower; upper; body}; meta}
     when can_duplicate_expr lower && can_duplicate_expr upper ->
-      let loop_info, body = vectorize_stmt_inner (loop_init upper) body in
+      let loop_info, body = vectorize_stmt_inner (loop_init lower upper) body in
       vectorized_for meta loop_info loopvar lower upper body
   | {pattern; meta} ->
       {pattern= Stmt.Pattern.map Fun.id vectorize_stmt pattern; meta}
@@ -1193,7 +1194,7 @@ and vectorize_stmt_inner outer_info Stmt.{pattern; meta} :
   match pattern with
   | For {loopvar; lower; upper; body}
     when can_duplicate_expr lower && can_duplicate_expr upper ->
-      let loop_info, body = vectorize_stmt_inner (loop_init upper) body in
+      let loop_info, body = vectorize_stmt_inner (loop_init lower upper) body in
       ( merge_info outer_info loop_info
       , vectorized_for meta loop_info loopvar lower upper body )
   | Assignment (lval, _, _) ->
