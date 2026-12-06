@@ -420,10 +420,6 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                     ; { pattern= FunApp (StanLib ("inv_logit", FnPlain), [alpha])
                       ; _ } ] ) ->
                     FunApp (StanLib ("bernoulli_logit_lpmf", suffix), [y; alpha])
-                | ( "bernoulli_rng"
-                  , [ { pattern= FunApp (StanLib ("inv_logit", FnPlain), [alpha])
-                      ; _ } ] ) ->
-                    FunApp (StanLib ("bernoulli_logit_rng", suffix), [alpha])
                 | ( "binomial_lpmf"
                   , [ y; n
                     ; { pattern= FunApp (StanLib ("inv_logit", FnPlain), [alpha])
@@ -472,9 +468,6 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                       ; _ } ] )
                   when is_int 1 y && not preserve_stability ->
                     FunApp (StanLib ("log1m_inv_logit", suffix), [x])
-                | "log", [{pattern= FunApp (Operator Minus, [y; x]); _}]
-                  when is_int 1 y && not preserve_stability ->
-                    FunApp (StanLib ("log1m", suffix), [x])
                 | ( "log"
                   , [ { pattern=
                           FunApp
@@ -485,9 +478,6 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                       ; _ } ] )
                   when is_int 1 y && not preserve_stability ->
                     FunApp (StanLib ("log1p_exp", suffix), [x])
-                | "log", [{pattern= FunApp (Operator Plus, [y; x]); _}]
-                  when is_int 1 y && not preserve_stability ->
-                    FunApp (StanLib ("log1p", suffix), [x])
                 | ( "log"
                   , [ { pattern=
                           FunApp
@@ -509,16 +499,6 @@ let rec eval_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
                       ; _ } ] ) ->
                     FunApp (StanLib ("log_diff_exp", suffix), [x; y])
                 (* TODO: log_mix?*)
-                | ( "log"
-                  , [ { pattern=
-                          FunApp (StanLib ("falling_factorial", FnPlain), l)
-                      ; _ } ] ) ->
-                    FunApp (StanLib ("log_falling_factorial", suffix), l)
-                | ( "log"
-                  , [ { pattern=
-                          FunApp (StanLib ("rising_factorial", FnPlain), l)
-                      ; _ } ] ) ->
-                    FunApp (StanLib ("log_rising_factorial", suffix), l)
                 | ( "log"
                   , [{pattern= FunApp (StanLib ("inv_logit", FnPlain), l); _}] )
                   ->
