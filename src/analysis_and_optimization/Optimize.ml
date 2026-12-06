@@ -1016,7 +1016,7 @@ let collapse_lists_statement _ =
 let list_collapsing (mir : Program.Typed.t) =
   transform_program_blockwise mir collapse_lists_statement
 
-let propagation
+let propagation ?(subst = subst_stmt_base)
     (propagation_transfer :
          Stmt.Located.Non_recursive.t LabelMap.t
       -> (module Monotone_framework_sigs.TRANSFER_FUNCTION
@@ -1033,7 +1033,7 @@ let propagation
         flowgraph_to_mir propagation_transfer in
     let propagate_stmt =
       map_rec_stmt_loc_num flowgraph_to_mir (fun i ->
-          subst_stmt_base
+          subst
             (Option.value ~default:String.Map.empty
                (LabelMap.find i values).entry)) in
     propagate_stmt (LabelMap.find 1 flowgraph_to_mir) in
@@ -1051,7 +1051,10 @@ let expression_propagation ?(preserve_stability = false) mir =
 
 let copy_propagation mir =
   let globals = Monotone_framework.globals mir in
-  propagation (Monotone_framework.copy_propagation_transfer globals) mir
+  propagation
+    ~subst:(copy_subst_stmt_base (data_set mir))
+    (Monotone_framework.copy_propagation_transfer globals)
+    mir
 
 let is_skip_break_continue s =
   match s with Stmt.Pattern.Skip | Break | Continue -> true | _ -> false

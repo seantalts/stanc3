@@ -370,6 +370,40 @@ let subst_expr m e = fn_subst_expr (var_map m) e
 let subst_idx m = Index.map (subst_expr m)
 let subst_stmt_base m = fn_subst_stmt_base_helper (subst_expr m) (subst_idx m)
 let subst_stmt m = map_rec_stmt_loc (subst_stmt_base m)
+
+let copy_subst_stmt_base data_vars m =
+  let is_copy_of_data (Dataflow_types.VVar s, (meta : Expr.Typed.Meta.t)) =
+    UnsizedType.is_autodifftype meta.adlevel
+    &&
+    match String.Map.find_opt s m with
+    | Some {pattern= Var s'; _} -> Set.Poly.mem s' data_vars
+    | _ -> false in
+  let rec subst (e : Expr.Typed.t) =
+    match e.pattern with
+    | Var s -> String.Map.find_opt s m
+    | TernaryIf (cond, e1, e2) ->
+        let promote_data (branch : Expr.Typed.t) =
+          let branch' = fn_subst_expr subst branch in
+          if
+            UnsizedType.is_autodifftype branch.meta.adlevel
+            && (not (UnsizedType.contains_tuple branch.meta.type_))
+            && Set.Poly.exists ~f:is_copy_of_data (expr_var_set branch)
+          then
+            { branch with
+              pattern=
+                Promotion
+                  ( branch'
+                  , UnsizedType.internal_scalar branch.meta.type_
+                  , branch.meta.adlevel ) }
+          else branch' in
+        Some
+          { e with
+            pattern=
+              TernaryIf
+                (fn_subst_expr subst cond, promote_data e1, promote_data e2) }
+    | _ -> None in
+  fn_subst_stmt_base subst
+
 let expr_map m (e : Expr.Typed.t) = ExprMap.find_opt e m
 let expr_subst_expr m e = fn_subst_expr (expr_map m) e
 let expr_subst_idx m = Index.map (expr_subst_expr m)
