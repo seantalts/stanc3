@@ -274,17 +274,26 @@ let fuse_sequential (graph : loop_graph)
         place (List.rev_append behind placed) rest in
   place [] blocks
 
+let rec contains_return (stmt : Stmt.Located.t) : bool =
+  match stmt.pattern with
+  | Return _ -> true
+  | pattern ->
+      Stmt.Pattern.fold
+        (fun acc _ -> acc)
+        (fun acc stmt -> acc || contains_return stmt)
+        false pattern
+
 (** Decide one [For]: the report body and the replacement. The whole-loop checks
     come first and leave the loop alone without any dependence analysis: a bound
-    with effects would be evaluated again by every vector statement, a [break]
-    or [continue] leaves the loop early, and a bound variable written in the
-    body changes the range. Then the pi-blocks are decided in emission order and
-    the sequential blocks fused; a sequential block is the loop restricted to
-    the block's leaves in lexical order, so every dependence among them holds.
-    The emitted statements run inside [if (upper >= lower)], since a vector
-    statement would otherwise also run when the loop runs no iterations; the
-    guard is left out when both bounds are literals and the range is not empty.
-    The loop itself comes back when nothing widened. *)
+    with effects would be evaluated again by every vector statement, a [break],
+    [continue] or [return] leaves the loop early, and a bound variable written
+    in the body changes the range. Then the pi-blocks are decided in emission
+    order and the sequential blocks fused; a sequential block is the loop
+    restricted to the block's leaves in lexical order, so every dependence among
+    them holds. The emitted statements run inside [if (upper >= lower)], since a
+    vector statement would otherwise also run when the loop runs no iterations;
+    the guard is left out when both bounds are literals and the range is not
+    empty. The loop itself comes back when nothing widened. *)
 let decide (mir : Program.Typed.t) (loop : Stmt.Located.t) ~loopvar ~lower
     ~upper ~body : string Lazy.t * Stmt.Located.t =
   let bail reason = (lazy (Fmt.str "  loop left alone: %s@." reason), loop) in
@@ -292,6 +301,7 @@ let decide (mir : Program.Typed.t) (loop : Stmt.Located.t) ~loopvar ~lower
     bail "a loop bound has side effects or draws random numbers"
   else if contains_top_break_or_continue body then
     bail "break or continue in the loop body"
+  else if contains_return body then bail "return in the loop body"
   else
     (* one map per loop, with the loop at the root label: the written set is
        then exactly the body's writes *)

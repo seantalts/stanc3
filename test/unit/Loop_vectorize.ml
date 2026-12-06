@@ -244,6 +244,52 @@ let%expect_test "Loop vectorization: an inner loop may run no iterations" =
       blocks: [S0]
     |}]
 
+let%expect_test "Loop vectorization: a return in the body is a loop exit" =
+  print_vectorized
+    {|
+      functions {
+        real f_lp(vector y) {
+          for (i in 1:rows(y)) {
+            if (y[i] < 0) return 0;
+            target += normal_lpdf(y[i] | 0, 1);
+          }
+          return 1;
+        }
+        real f_lp(array[] real y) { return 0; }
+      }
+      data { int N; vector[N] y; }
+      parameters { real mu; }
+      model {
+        real r = f_lp(y + mu);
+      }
+    |};
+  [%expect
+    {|
+    real f_lp(vector y) {
+      {
+        for(i in 1:rows(y)) {
+          if((y[i] < 0)) return promote(0, real, var);
+          target += normal_lpdf(y[i], promote(0, real, data),
+                                promote(1, real, data));
+        }
+        return promote(1, real, var);
+      }
+    }
+    real f_lp(array[] real y) {
+      {
+        return promote(0, real, var);
+      }
+    }
+    real mu;
+    {
+      real r;
+      r = f_lp((y + mu));
+    }
+    loop at 'string', line 4, column 10 to line 7, column 11  (i in 1:rows(
+    y))
+      loop left alone: return in the loop body
+    |}]
+
 let%expect_test "Loop vectorization: no report is kept unless requested" =
   Loop_vectorize.reporting := false;
   let (_ : Program.Typed.t) =
