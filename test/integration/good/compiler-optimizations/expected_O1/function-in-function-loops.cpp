@@ -176,9 +176,10 @@ class function_in_function_loops_model final : public model_base_crtp<function_i
         current_statement__ = 8;
         for (int inline_summer_n19__ = 1; inline_summer_n19__ <=
              inline_summer_N15__; ++inline_summer_n19__) {
+          local_scalar_t__ inline_summer_inline_do_something_x_arg5__18__;
           current_statement__ = 6;
-          local_scalar_t__ inline_summer_inline_do_something_x_arg5__18__ =
-            eta[(inline_summer_n19__ - 1)];
+          inline_summer_inline_do_something_x_arg5__18__ = eta[(inline_summer_n19__
+            - 1)];
           current_statement__ = 6;
           inline_summer_running_sum16__ = (inline_summer_running_sum16__ +
             inline_summer_inline_do_something_x_arg5__18__);
@@ -236,9 +237,10 @@ class function_in_function_loops_model final : public model_base_crtp<function_i
         current_statement__ = 8;
         for (int inline_summer_n12__ = 1; inline_summer_n12__ <=
              inline_summer_N8__; ++inline_summer_n12__) {
+          local_scalar_t__ inline_summer_inline_do_something_x_arg5__11__;
           current_statement__ = 6;
-          local_scalar_t__ inline_summer_inline_do_something_x_arg5__11__ =
-            eta[(inline_summer_n12__ - 1)];
+          inline_summer_inline_do_something_x_arg5__11__ = eta[(inline_summer_n12__
+            - 1)];
           current_statement__ = 6;
           inline_summer_running_sum9__ = (inline_summer_running_sum9__ +
             inline_summer_inline_do_something_x_arg5__11__);

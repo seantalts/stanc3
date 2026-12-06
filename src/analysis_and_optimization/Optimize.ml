@@ -418,19 +418,24 @@ and inline_bind ?(f = Fun.id) ?(local = false) name tag propto adt fim e =
           ; decl_id= temp
           ; decl_annotations= []
           ; initialize } in
-      if local then
-        (decls, stmts @ [decl (Assign e)], {e with pattern= Var temp})
-      else
-        ( decls @ [decl Uninit]
-        , stmts
-          @ [ Stmt.Pattern.Assignment
-                (Stmt.Helpers.lvariable temp, e.meta.type_, e) ]
-        , {e with pattern= Var temp} )
+      let assign =
+        Stmt.Pattern.Assignment (Stmt.Helpers.lvariable temp, e.meta.type_, e)
+      in
+      let decls, stmts =
+        match e.pattern with
+        | FunApp (CompilerInternal FnToRef, _) ->
+            (decls, stmts @ [decl (Assign e)])
+        | _ when local -> (decls, stmts @ [decl Uninit; assign])
+        | _ -> (decls @ [decl Uninit], stmts @ [assign]) in
+      (decls, stmts, {e with pattern= Var temp})
 
 and inline_function_arguments fname propto adt fim args es =
   let inline_function_argument (name, e) =
     let f (e : Expr.Typed.t) =
-      if UnsizedType.is_container e.meta.type_ then
+      if
+        UnsizedType.is_container e.meta.type_
+        && Option.is_some (Stmt.Helpers.lvalue_of_expr_opt e)
+      then
         (* Avoid copies *)
         Expr.Helpers.internal_funapp FnToRef [e] e.meta
       else e in

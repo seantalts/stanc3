@@ -197,10 +197,11 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable inline_fv_return17__");
         }
+        local_scalar_t__ inline_fr_b_arg19__;
         current_statement__ = 2;
-        local_scalar_t__ inline_fr_b_arg19__ =
-          stan::model::rvalue(inline_fv_return17__, "inline_fv_return17__",
-            stan::model::index_uni(1));
+        inline_fr_b_arg19__ = stan::model::rvalue(inline_fv_return17__,
+                                "inline_fv_return17__",
+                                stan::model::index_uni(1));
         {
           current_statement__ = 4;
           inline_fr_return16__ = (mu * inline_fr_b_arg19__);
@@ -215,9 +216,9 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             std::forward_as_tuple(d, (2 * d)),
             "assigning variable inline_ft_return22__");
         }
+        local_scalar_t__ inline_fr_b_arg24__;
         current_statement__ = 5;
-        local_scalar_t__ inline_fr_b_arg24__ =
-          std::get<0>(inline_ft_return22__);
+        inline_fr_b_arg24__ = std::get<0>(inline_ft_return22__);
         {
           current_statement__ = 4;
           inline_fr_return21__ = (mu * inline_fr_b_arg24__);
@@ -232,9 +233,9 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable inline_fv_return27__");
         }
+        local_scalar_t__ inline_fr_b_arg29__;
         current_statement__ = 7;
-        local_scalar_t__ inline_fr_b_arg29__ =
-          stan::math::sum(inline_fv_return27__);
+        inline_fr_b_arg29__ = stan::math::sum(inline_fv_return27__);
         {
           current_statement__ = 4;
           inline_fr_return26__ = (mu * inline_fr_b_arg29__);
@@ -283,10 +284,11 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable inline_fv_return2__");
         }
+        local_scalar_t__ inline_fr_b_arg4__;
         current_statement__ = 2;
-        local_scalar_t__ inline_fr_b_arg4__ =
-          stan::model::rvalue(inline_fv_return2__, "inline_fv_return2__",
-            stan::model::index_uni(1));
+        inline_fr_b_arg4__ = stan::model::rvalue(inline_fv_return2__,
+                               "inline_fv_return2__",
+                               stan::model::index_uni(1));
         {
           current_statement__ = 4;
           inline_fr_return1__ = (mu * inline_fr_b_arg4__);
@@ -301,9 +303,9 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             std::forward_as_tuple(d, (2 * d)),
             "assigning variable inline_ft_return7__");
         }
+        local_scalar_t__ inline_fr_b_arg9__;
         current_statement__ = 5;
-        local_scalar_t__ inline_fr_b_arg9__ =
-          std::get<0>(inline_ft_return7__);
+        inline_fr_b_arg9__ = std::get<0>(inline_ft_return7__);
         {
           current_statement__ = 4;
           inline_fr_return6__ = (mu * inline_fr_b_arg9__);
@@ -319,9 +321,9 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable inline_fv_return12__");
         }
+        local_scalar_t__ inline_fr_b_arg14__;
         current_statement__ = 7;
-        local_scalar_t__ inline_fr_b_arg14__ =
-          stan::math::sum(inline_fv_return12__);
+        inline_fr_b_arg14__ = stan::math::sum(inline_fv_return12__);
         {
           current_statement__ = 4;
           inline_fr_return11__ = (mu * inline_fr_b_arg14__);

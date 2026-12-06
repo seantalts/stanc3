@@ -290,6 +290,7 @@ class inliner_temps_model final : public model_base_crtp<inliner_temps_model> {
     // suppress unused var warning
     (void) function__;
     try {
+      Eigen::Matrix<double,-1,-1> lcm12__;
       double lcm9__;
       int lcm8__;
       if (stan::math::logical_negation(
@@ -301,9 +302,9 @@ class inliner_temps_model final : public model_base_crtp<inliner_temps_model> {
         return ;
       }
       double z = std::numeric_limits<double>::quiet_NaN();
+      double inline_self_diff_x_arg2__;
       current_statement__ = 1;
-      double inline_self_diff_x_arg2__ =
-        stan::math::normal_rng(0, 1, base_rng__);
+      inline_self_diff_x_arg2__ = stan::math::normal_rng(0, 1, base_rng__);
       {
         lcm9__ = (inline_self_diff_x_arg2__ - inline_self_diff_x_arg2__);
       }
@@ -313,32 +314,29 @@ class inliner_temps_model final : public model_base_crtp<inliner_temps_model> {
         Eigen::Matrix<double,-1,-1>::Constant(d, d,
           std::numeric_limits<double>::quiet_NaN());
       Eigen::Matrix<double,-1,-1> inline_sign_fix_return4__;
-      current_statement__ = 2;
-      decltype(auto) inline_sign_fix_a_arg5__ =
-        stan::math::to_ref(stan::math::multiply(L, U));
+      stan::model::assign(lcm12__, stan::math::multiply(L, U),
+        "assigning variable lcm12__");
       {
-        lcm8__ = stan::math::rows(inline_sign_fix_a_arg5__);
+        lcm8__ = stan::math::rows(lcm12__);
         current_statement__ = 3;
         stan::math::validate_non_negative_index("out", "d", lcm8__);
         current_statement__ = 4;
         stan::math::validate_non_negative_index("out", "d", lcm8__);
         Eigen::Matrix<double,-1,-1> inline_sign_fix_out7__;
         current_statement__ = 5;
-        stan::model::assign(inline_sign_fix_out7__, inline_sign_fix_a_arg5__,
+        stan::model::assign(inline_sign_fix_out7__, lcm12__,
           "assigning variable inline_sign_fix_out7__");
         current_statement__ = 10;
         if (stan::math::logical_gte(lcm8__, 1)) {
           current_statement__ = 8;
           if (stan::math::logical_lt(
-                stan::model::rvalue(inline_sign_fix_a_arg5__,
-                  "inline_sign_fix_a_arg5__", stan::model::index_uni(1),
-                  stan::model::index_uni(1)), 0)) {
+                stan::model::rvalue(lcm12__, "lcm12__",
+                  stan::model::index_uni(1), stan::model::index_uni(1)), 0)) {
             current_statement__ = 6;
             stan::model::assign(inline_sign_fix_out7__,
               stan::math::minus(
-                stan::model::rvalue(inline_sign_fix_a_arg5__,
-                  "inline_sign_fix_a_arg5__", stan::model::index_omni(),
-                  stan::model::index_uni(1))),
+                stan::model::rvalue(lcm12__, "lcm12__",
+                  stan::model::index_omni(), stan::model::index_uni(1))),
               "assigning variable inline_sign_fix_out7__",
               stan::model::index_omni(), stan::model::index_uni(1));
           }
@@ -346,14 +344,14 @@ class inliner_temps_model final : public model_base_crtp<inliner_temps_model> {
                lcm8__; ++inline_sign_fix_j8__) {
             current_statement__ = 8;
             if (stan::math::logical_lt(
-                  stan::model::rvalue(inline_sign_fix_a_arg5__,
-                    "inline_sign_fix_a_arg5__", stan::model::index_uni(1),
+                  stan::model::rvalue(lcm12__, "lcm12__",
+                    stan::model::index_uni(1),
                     stan::model::index_uni(inline_sign_fix_j8__)), 0)) {
               current_statement__ = 6;
               stan::model::assign(inline_sign_fix_out7__,
                 stan::math::minus(
-                  stan::model::rvalue(inline_sign_fix_a_arg5__,
-                    "inline_sign_fix_a_arg5__", stan::model::index_omni(),
+                  stan::model::rvalue(lcm12__, "lcm12__",
+                    stan::model::index_omni(),
                     stan::model::index_uni(inline_sign_fix_j8__))),
                 "assigning variable inline_sign_fix_out7__",
                 stan::model::index_omni(),

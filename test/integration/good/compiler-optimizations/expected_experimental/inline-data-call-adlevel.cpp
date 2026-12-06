@@ -186,10 +186,12 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
     // suppress unused var warning
     (void) function__;
     try {
+      double lcm25__;
       Eigen::Matrix<double,-1,1> lcm23__;
       local_scalar_t__ lcm19__;
       local_scalar_t__ lcm18__;
       local_scalar_t__ lcm17__;
+      double lcm16__;
       current_statement__ = 1;
       auto mu = in__.template read<local_scalar_t__>();
       {
@@ -198,28 +200,24 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable lcm23__");
         }
-        current_statement__ = 2;
-        double inline_fr_b_arg19__ =
-          stan::model::rvalue(lcm23__, "lcm23__", stan::model::index_uni(1));
+        lcm25__ = stan::model::rvalue(lcm23__, "lcm23__",
+                    stan::model::index_uni(1));
         {
-          lcm17__ = (mu * inline_fr_b_arg19__);
+          lcm19__ = (mu * lcm25__);
         }
         current_statement__ = 2;
-        lp_accum__.add((-0.5 * stan::math::square(lcm17__)));
-        current_statement__ = 3;
-        double inline_fr_b_arg24__ = d;
-        {
-          lcm18__ = (mu * inline_fr_b_arg24__);
-        }
-        current_statement__ = 3;
-        lp_accum__.add((-0.5 * stan::math::square(lcm18__)));
-        current_statement__ = 4;
-        double inline_fr_b_arg29__ = stan::math::sum(lcm23__);
-        {
-          lcm19__ = (mu * inline_fr_b_arg29__);
-        }
-        current_statement__ = 4;
         lp_accum__.add((-0.5 * stan::math::square(lcm19__)));
+        {
+          lcm17__ = (mu * d);
+        }
+        current_statement__ = 3;
+        lp_accum__.add((-0.5 * stan::math::square(lcm17__)));
+        lcm16__ = stan::math::sum(lcm23__);
+        {
+          lcm18__ = (mu * lcm16__);
+        }
+        current_statement__ = 4;
+        lp_accum__.add((-0.5 * stan::math::square(lcm18__)));
       }
     } catch (const std::exception& e) {
       stan::lang::rethrow_located(e, locations_array__[current_statement__]);
@@ -251,10 +249,12 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
     // suppress unused var warning
     (void) function__;
     try {
+      double lcm15__;
       Eigen::Matrix<double,-1,1> lcm13__;
       local_scalar_t__ lcm9__;
       local_scalar_t__ lcm8__;
       local_scalar_t__ lcm7__;
+      double lcm6__;
       current_statement__ = 1;
       auto mu = in__.template read<local_scalar_t__>();
       {
@@ -263,28 +263,24 @@ class inline_data_call_adlevel_model final : public model_base_crtp<inline_data_
             stan::math::multiply(static_cast<double>(2), dv),
             "assigning variable lcm13__");
         }
-        current_statement__ = 2;
-        double inline_fr_b_arg4__ =
-          stan::model::rvalue(lcm13__, "lcm13__", stan::model::index_uni(1));
+        lcm15__ = stan::model::rvalue(lcm13__, "lcm13__",
+                    stan::model::index_uni(1));
         {
-          lcm8__ = (mu * inline_fr_b_arg4__);
+          lcm9__ = (mu * lcm15__);
         }
         current_statement__ = 2;
-        lp_accum__.add((-0.5 * stan::math::square(lcm8__)));
-        current_statement__ = 3;
-        double inline_fr_b_arg9__ = d;
-        {
-          lcm9__ = (mu * inline_fr_b_arg9__);
-        }
-        current_statement__ = 3;
         lp_accum__.add((-0.5 * stan::math::square(lcm9__)));
-        current_statement__ = 4;
-        double inline_fr_b_arg14__ = stan::math::sum(lcm13__);
         {
-          lcm7__ = (mu * inline_fr_b_arg14__);
+          lcm7__ = (mu * d);
+        }
+        current_statement__ = 3;
+        lp_accum__.add((-0.5 * stan::math::square(lcm7__)));
+        lcm6__ = stan::math::sum(lcm13__);
+        {
+          lcm8__ = (mu * lcm6__);
         }
         current_statement__ = 4;
-        lp_accum__.add((-0.5 * stan::math::square(lcm7__)));
+        lp_accum__.add((-0.5 * stan::math::square(lcm8__)));
       }
     } catch (const std::exception& e) {
       stan::lang::rethrow_located(e, locations_array__[current_statement__]);
