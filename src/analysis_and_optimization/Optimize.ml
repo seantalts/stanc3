@@ -980,6 +980,15 @@ let row_private_vars loopvar lower upper (conflict_info : conflicts)
     expr_ok lower && expr_ok upper && stmt_ok body in
   Set.Poly.filter conflict_info.writes ~f:is_private
 
+let rec contains_return (s : Stmt.Located.t) =
+  match s.pattern with
+  | Return _ -> true
+  | pattern ->
+      Stmt.Pattern.fold
+        (fun a _ -> a)
+        (fun a s -> a || contains_return s)
+        false pattern
+
 (* Returns the rewritten loop, and whether the whole body became vector
    statements. *)
 let vectorized_for_with ~row_private (meta : Stmt.Located.Meta.t)
@@ -1145,7 +1154,7 @@ let vectorized_for_with ~row_private (meta : Stmt.Located.Meta.t)
       (Expr.Helpers.binop upper Geq lower, Block (List.rev stmts) |> swrap, None)
     |> swrap in
   if
-    conflict_info.breaks || calls_user_function lower
+    conflict_info.breaks || contains_return body || calls_user_function lower
     || calls_user_function upper
     || (not (Set.Poly.disjoint conflict_info.writes (expr_var_names_set lower)))
     || not (Set.Poly.disjoint conflict_info.writes (expr_var_names_set upper))

@@ -5370,3 +5370,76 @@ let%expect_test "vectorize: a lower bound that the body writes keeps the loop" =
       FnPrint__(k, z);
     }
     |}]
+
+let%expect_test "vectorize: a loop that can return keeps the loop" =
+  let mir =
+    vectorize_loops
+      (reset_and_mir_of_string
+         {|
+      functions {
+        real f_lp(vector y) {
+          for (i in 1 : rows(y)) {
+            if (y[i] < 0) {
+              return 0;
+            }
+            target += normal_lpdf(y[i] | 0, 1);
+          }
+          for (i in 1 : rows(y)) {
+            while (y[i] > 10) {
+              return 2;
+            }
+            target += normal_lpdf(y[i] | 1, 1);
+          }
+          for (i in 1 : rows(y)) {
+            for (j in 1 : 2) {
+              if (y[j] > 5) {
+                return 3;
+              }
+            }
+            target += normal_lpdf(y[i] | 2, 1);
+          }
+          return 1;
+        }
+      }
+      data {
+        vector[3] y;
+      }
+      model {
+        real r = f_lp(y);
+      }
+      |})
+  in
+  List.iter mir.functions_block ~f:(fun fd ->
+      Fmt.str "@[<v>%a@]" (Program.pp_fun_def Stmt.Located.pp) fd
+      |> print_endline);
+  [%expect
+    {|
+    real f_lp(vector y) {
+      {
+        for(i in 1:rows(y)) {
+          if((y[i] < 0)) {
+            return promote(0, real, var);
+          }
+          target += normal_lpdf(y[i], promote(0, real, data),
+                                promote(1, real, data));
+        }
+        for(i in 1:rows(y)) {
+          while((y[i] > 10)) {
+            return promote(2, real, var);
+          }
+          target += normal_lpdf(y[i], promote(1, real, data),
+                                promote(1, real, data));
+        }
+        for(i in 1:rows(y)) {
+          for(j in 1:2) {
+            if((y[j] > 5)) {
+              return promote(3, real, var);
+            }
+          }
+          target += normal_lpdf(y[i], promote(2, real, data),
+                                promote(1, real, data));
+        }
+        return promote(1, real, var);
+      }
+    }
+    |}]
