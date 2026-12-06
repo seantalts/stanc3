@@ -5216,3 +5216,41 @@ let%expect_test "allow uninitialized decls: tuple component assignment" =
     t: Default
     u: Unfilled
     |}]
+
+
+let print_rev_log_prob (mir : Program.Typed.t) =
+  Fmt.str "@[<v>%a@]"
+    Fmt.(list ~sep:cut Stmt.Located.pp)
+    mir.reverse_mode_log_prob
+  |> print_endline
+
+let%expect_test "soa: rep_vector inside a tuple or array literal stays AoS" =
+  reset_and_mir_with_passes ["soa"]
+    {|
+      data {
+        real d;
+      }
+      parameters {
+        real mu;
+        array[2] vector[2] pav;
+      }
+      model {
+        tuple(real, vector[2]) x = (d, rep_vector(mu, 2));
+        target += dot_self(x.2);
+        target += {rep_vector(mu, 2), pav[1]}[2][1];
+      }
+      |}
+  |> print_rev_log_prob;
+  [%expect
+    {|
+    real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern SoA))__();
+    array[vector[2], 2]
+      pav = (FnReadParam(constrain Identity)(dims(2 2))(mem_pattern AoS))__(
+      );
+    {
+      tuple_ad(var, var)tuple(real, vector[2]) x;
+      x = FnMakeTuple__(d, rep_vector(mu, 2));
+      target += dot_self(x.2);
+      target += FnMakeArray__(rep_vector(mu, 2), pav[1])[2][1];
+    }
+    |}]
