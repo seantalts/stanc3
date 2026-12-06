@@ -4244,3 +4244,39 @@ let%expect_test "soa: rep_vector inside a tuple or array literal stays AoS" =
       target += FnMakeArray__(rep_vector(mu, 2), pav[1])[2][1];
     }
     |}]
+
+let%expect_test "soa: initializer of a demoted declaration is demoted" =
+  reset_and_mir_with_passes ["inlining"; "soa"]
+    {|
+      functions {
+        real f(vector x) {
+          real s = 0;
+          for (i in 1:2) s += x[i]^2;
+          return s;
+        }
+      }
+      parameters {
+        real mu;
+      }
+      model {
+        target += -0.5 * f(rep_vector(mu, 2));
+      }
+      |}
+  |> print_rev_log_prob;
+  [%expect
+    {|
+    real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern SoA))__();
+    {
+      real inline_f_return1__;
+      vector[0] inline_f_x_arg2__ = FnToRef__(rep_vector(mu, 2));
+      {
+        real inline_f_s3__;
+        inline_f_s3__ = promote(0, real, var);
+        for(inline_f_i4__ in 1:2) {
+          inline_f_s3__ = (inline_f_s3__ + (inline_f_x_arg2__[inline_f_i4__] ^ 2));
+        }
+        inline_f_return1__ = inline_f_s3__;
+      }
+      target += (-(0.5) * inline_f_return1__);
+    }
+    |}]
