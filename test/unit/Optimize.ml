@@ -4315,3 +4315,41 @@ let%expect_test "soa: ternaries nested in another expression are inspected" =
       target += square((c ? to_array_1d(w) : pa)[2]);
     }
     |}]
+
+let%expect_test "soa: assignment from a matrix ternary is AoS" =
+  reset_and_mir_with_passes ["soa"]
+    {|
+      functions {
+        vector f(vector a, real b) { return a * b; }
+        vector f(vector a) { return a; }
+      }
+      data {
+        vector[2] dv;
+        int c;
+      }
+      parameters {
+        real mu;
+        vector[2] v;
+      }
+      model {
+        vector[2] x;
+        x = c ? dv : f(dv, mu);
+        vector[2] y;
+        y = (c ? dv : rep_vector(mu, 2)) * 2;
+        vector[2] z;
+        z = v + (c ? dv : rep_vector(mu, 2));
+        vector[2] w;
+        w = c ? dv : dv;
+        target += dot_self(x) + dot_self(y) + dot_self(z) + dot_self(w + v);
+      }
+      |}
+  |> Fmt.str "%a" Analysis_and_optimization.Memory_patterns.pp_mem_patterns
+  |> print_endline;
+  [%expect
+    {|
+    vector[2] v: SoA
+    vector[2] x: AoS
+    vector[2] y: AoS
+    vector[2] z: SoA
+    vector[2] w: SoA
+    |}]

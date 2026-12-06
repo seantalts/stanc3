@@ -15,6 +15,7 @@ type reason =
   | ComplexType of string
   | LhsRequiresAoS of string * string list
   | RhsAoSExpressions of string list * string
+  | AssignmentFromTernary of string
 
 type demotion_reason = Location_span.t * reason
 
@@ -67,6 +68,11 @@ let pp_reason ppf reason =
   | RhsAoSExpressions (names, name) ->
       Fmt.pf ppf "Right hand side contains AoS expressions (%a): %s" pp_names
         names name
+  | AssignmentFromTernary assign ->
+      Fmt.pf ppf
+        "The right hand side of the assignment to '%s' gets its value from a \
+         matrix ternary, which is always AoS"
+        assign
 
 (** Return a Var expression of the name for each type containing an eigen matrix
 *)
@@ -288,7 +294,8 @@ and query_initial_demotable_funs (in_loop : bool) (loc : Location_span.t)
     continues until
     + A non-autodiffable type is found
     + An autodiffable scalar is found
-    + A `Var` type is found that is an autodiffable matrix *)
+    + A `Var` type is found that is an autodiffable matrix
+    + A ternary is found. Its branches are always AoS, so it adds nothing. *)
 let rec extract_nonderived_admatrix_types
     Expr.{pattern; meta= Expr.Typed.Meta.{adlevel; type_; _}} =
   if
@@ -301,10 +308,7 @@ let rec extract_nonderived_admatrix_types
         extract_nonderived_admatrix_types expr
     | Var (_ : string) | Lit ((_ : Expr.Pattern.litType), (_ : string)) ->
         [(adlevel, type_)]
-    | TernaryIf (_, texpr, fexpr) ->
-        List.concat
-          [ extract_nonderived_admatrix_types texpr
-          ; extract_nonderived_admatrix_types fexpr ]
+    | TernaryIf _ -> []
     | EAnd (lhs, rhs) | EOr (lhs, rhs) ->
         List.concat
           [ extract_nonderived_admatrix_types lhs
@@ -342,17 +346,30 @@ and extract_nonderived_admatrix_types_fun (kind : 'a Fun_kind.t)
       [(AutoDiffable, UReal); (DataOnly, URowVector)]
   | CompilerInternal _ | UserDefined _ -> []
 
+let is_ad_matrix (ad, ut) =
+  UnsizedType.is_autodifftype ad && UnsizedType.is_eigen_type ut
+
 (** Checks if a list of types contains at least on ad matrix or if everything is
     derived from data *)
 let contains_at_least_one_ad_matrix_or_all_data
     (fun_args : UnsizedType.argumentlist) =
   List.is_empty fun_args
-  || List.exists
-       ~f:(fun x ->
-         UnsizedType.is_autodifftype (fst x)
-         && UnsizedType.is_eigen_type (snd x))
-       fun_args
+  || List.exists ~f:is_ad_matrix fun_args
   || List.for_all ~f:(fun x -> UnsizedType.is_dataonlytype (fst x)) fun_args
+
+(** Whether a matrix valued expression gets its value from a matrix ternary with
+    an autodiffable branch *)
+let rec contains_matrix_ternary Expr.{pattern; meta} =
+  UnsizedType.contains_eigen_type meta.Expr.Typed.Meta.type_
+  &&
+  match pattern with
+  | TernaryIf (_, texpr, fexpr) ->
+      UnsizedType.is_autodifftype texpr.meta.adlevel
+      || UnsizedType.is_autodifftype fexpr.meta.adlevel
+  | _ ->
+      Expr.Pattern.fold
+        (fun acc e -> acc || contains_matrix_ternary e)
+        false pattern
 
 (** Query to find the initial set of objects in statements that cannot be SoA.
     This is mostly recursive over expressions and statements, with the exception
@@ -365,6 +382,8 @@ let contains_at_least_one_ad_matrix_or_all_data
       return a SoA matrix.
     + None of the RHS's functions are able to accept SoA matrices and the rhs is
       not an internal compiler function.
+    + The RHS gets its value from a matrix ternary with an autodiffable branch,
+      which is always AoS, and has no other autodiffable matrix.
 
     We demote RHS variables if any of the following are true:
     + The LHS variable has previously or through this iteration been marked AoS.
@@ -441,9 +460,19 @@ let rec query_initial_demotable_stmt (in_loop : bool) (acc : string Set.Poly.t)
             is_nonzero_subset
               ~subset:(query_var_eigen_names rhs)
               ~set:rhs_demotable_names in
+          (* LHS (4) *)
+          let is_rhs_aos_ternary =
+            match (UnsizedType.contains_eigen_type type_, adlevel) with
+            | true, UnsizedType.AutoDiffable ->
+                contains_matrix_ternary rhs
+                && not
+                     (List.exists ~f:is_ad_matrix
+                        (extract_nonderived_admatrix_types rhs))
+            | _ -> false in
           if
             is_all_rhs_aos || is_rhs_not_promoteable_to_soa
             || Option.is_some non_supported_func_name
+            || is_rhs_aos_ternary
           then (
             let rhs_set = query_var_eigen_names rhs in
             if is_all_rhs_aos then
@@ -451,6 +480,8 @@ let rec query_initial_demotable_stmt (in_loop : bool) (acc : string Set.Poly.t)
                 (AssignmentAllAoS (name, Set.Poly.to_list rhs_set));
             if is_rhs_not_promoteable_to_soa then
               user_warning_op loc (AssignmentNotPromotable name);
+            if is_rhs_aos_ternary then
+              user_warning_op loc (AssignmentFromTernary name);
             (match non_supported_func_name with
             | Some fname ->
                 user_warning_op loc
