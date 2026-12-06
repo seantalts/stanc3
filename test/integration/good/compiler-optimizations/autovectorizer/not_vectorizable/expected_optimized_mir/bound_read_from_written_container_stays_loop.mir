@@ -1,0 +1,55 @@
+/* $ stanc -fvectorize-loops --debug-optimized-mir-pretty ../bound_read_from_written_container_stays_loop.stan : [exit 0] */
+
+prepare_data {
+  data int pos__;
+  pos__ = 1;
+  data array[int, 4] three;
+  three = FnMakeArray__(3, 3, 3, 3);
+  data vector[4] w;
+  w = (FnMakeRowVec__(promote(1, real, data), promote(2, real, data),
+                      promote(3, real, data), promote(4, real, data)) '); }
+
+log_prob {
+  real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+  {
+    target += normal_lupdf(mu, promote(0, real, data), promote(1, real, data));
+  } }
+
+rev_log_prob {
+  real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+  {
+    target += normal_lupdf(mu, promote(0, real, data), promote(1, real, data));
+  } }
+
+generate_quantities {
+  data real
+    mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__(
+    );
+  (FnWriteParam(unconstrain_opt())(var mu))__();
+  if(!(emit_transformed_parameters__ || emit_generated_quantities__)) {
+    return;
+  }
+  if(!(emit_generated_quantities__)) {
+    return;
+  }
+  data array[int, 4] k;
+  k = FnMakeArray__(1, 1, 1, 1);
+  data vector[4] z;
+  z = rep_vector(promote(0, real, data), 4);
+  for(i in k[1]:4) {
+    k[i] = three[i];
+    z[i] = w[i];
+  }
+  (FnWriteParam(unconstrain_opt())(var k))__();
+  (FnWriteParam(unconstrain_opt())(var z))__(); }
+
+transform_inits {
+  real mu;
+  FnReadData__(mu, context__, "mu");
+  (FnWriteParam(unconstrain_opt(Identity))(var mu))__(); }
+
+output_vars {
+  parameters real mu; //real
+  generated_quantities array[int, 4] k; //array[int, 4]
+  generated_quantities vector[4] z; //vector[4]
+}

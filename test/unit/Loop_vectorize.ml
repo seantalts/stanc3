@@ -290,6 +290,112 @@ let%expect_test "Loop vectorization: a return in the body is a loop exit" =
       loop left alone: return in the loop body
     |}]
 
+let%expect_test
+    "Loop vectorization: an _lp call that reads target stays in order" =
+  print_vectorized
+    {|
+      functions {
+        void foo_lp(real x) { target += 0.1 * target(); }
+        void foo_lp(vector x) { }
+      }
+      data { int N; vector[N] y; }
+      parameters { real mu; }
+      model {
+        for (n in 1:N) {
+          foo_lp(y[n]);
+          y[n] ~ normal(mu, 1);
+        }
+      }
+    |};
+  [%expect
+    {|
+    void foo_lp(real x) {
+      {
+        target += (0.1 * target());
+      }
+    }
+    void foo_lp(vector x) {
+      {
+
+      }
+    }
+    real mu;
+    {
+      for(n in 1:N) {
+        foo_lp(y[n]);
+        target += normal_lupdf(y[n], mu, promote(1, real, data));
+      }
+    }
+    loop at 'string', line 9, column 8 to line 12, column 9  (n in 1:N)
+      S0  foo_lp(y[n]);   sequential: in a dependence cycle
+      S1  target += normal_lupdf(y[n], mu, promote(1, real, data));   sequential: in a dependence cycle
+      edges: S0 -> S0 target d=* (output); S0 -> S1 target d=* (flow); S0 -> S1 target d=* (anti); S0 -> S1 target d=* (output); S1 -> S0 target d=* (flow); S1 -> S0 target d=* (anti); S1 -> S0 target d=* (output); S1 -> S1 target d=* (output)
+      blocks: [S0 S1]cyclic
+    |}]
+
+let%expect_test
+    "Loop vectorization: a bound read from a container the body writes" =
+  print_vectorized
+    {|
+      transformed data {
+        array[4] int three = {3, 3, 3, 3};
+        vector[4] w = [1, 2, 3, 4]';
+      }
+      model {
+        array[4] int k = {1, 1, 1, 1};
+        vector[4] z = rep_vector(0, 4);
+        for (i in k[1]:4) {
+          k[i] = three[i];
+          z[i] = w[i];
+        }
+      }
+    |};
+  [%expect
+    {|
+    {
+      array[int, 4] k;
+      k = FnMakeArray__(1, 1, 1, 1);
+      vector[4] z;
+      z = rep_vector(promote(0, real, data), 4);
+      for(i in k[1]:4) {
+        k[i] = three[i];
+        z[i] = w[i];
+      }
+    }
+    loop at 'string', line 9, column 8 to line 12, column 9  (i in k[1]:4)
+      loop left alone: loop bound variable k is written in the body
+    |}]
+
+let%expect_test
+    "Loop vectorization: a local declared in the body stays in the loop" =
+  print_vectorized
+    {|
+      data { int N; vector[N] y; }
+      model {
+        vector[N] z;
+        for (i in 1:N) {
+          real t;
+          z[i] = y[i] + t;
+        }
+      }
+    |};
+  [%expect
+    {|
+    {
+      FnValidateSize__("z", "N", N);
+      vector[N] z;
+      for(i in 1:N) {
+        real t;
+        z[i] = (y[i] + t);
+      }
+    }
+    loop at 'string', line 5, column 8 to line 8, column 9  (i in 1:N)
+      S0  real t;   sequential: in a dependence cycle
+      S1  z[i] = (y[i] + t);   sequential: in a dependence cycle
+      edges: S0 -> S0 t d=* (output); S0 -> S1 t d=* (flow); S1 -> S0 t d=* (anti)
+      blocks: [S0 S1]cyclic
+    |}]
+
 let%expect_test "Loop vectorization: no report is kept unless requested" =
   Loop_vectorize.reporting := false;
   let (_ : Program.Typed.t) =
