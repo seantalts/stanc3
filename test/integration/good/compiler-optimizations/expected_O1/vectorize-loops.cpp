@@ -653,13 +653,15 @@ class vectorize_loops_model final : public model_base_crtp<vectorize_loops_model
       current_statement__ = 3;
       sigma = in__.read<local_scalar_t__>();
       out__.write_free_lb(0, sigma);
-      Eigen::Matrix<local_scalar_t__,-1,1> eta;
+      Eigen::Matrix<local_scalar_t__,-1,1> eta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 4;
       stan::model::assign(eta,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(N),
         "assigning variable eta");
       out__.write(eta);
-      Eigen::Matrix<local_scalar_t__,-1,1> a;
+      Eigen::Matrix<local_scalar_t__,-1,1> a =
+        Eigen::Matrix<local_scalar_t__,-1,1>(J);
       current_statement__ = 5;
       stan::model::assign(a,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(J),

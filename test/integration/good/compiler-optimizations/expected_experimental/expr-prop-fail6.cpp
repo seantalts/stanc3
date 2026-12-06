@@ -3674,13 +3674,15 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
       current_statement__ = 3;
       psi = in__.read<local_scalar_t__>();
       out__.write_free_lub(0, 1, psi);
-      Eigen::Matrix<local_scalar_t__,-1,1> beta;
+      Eigen::Matrix<local_scalar_t__,-1,1> beta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
       current_statement__ = 4;
       stan::model::assign(beta,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_occasions),
         "assigning variable beta");
       out__.write_free_lb(0, beta);
-      Eigen::Matrix<local_scalar_t__,-1,1> epsilon;
+      Eigen::Matrix<local_scalar_t__,-1,1> epsilon =
+        Eigen::Matrix<local_scalar_t__,-1,1>(M);
       current_statement__ = 5;
       stan::model::assign(epsilon,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(M),

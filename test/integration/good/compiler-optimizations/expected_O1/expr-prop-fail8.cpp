@@ -185,7 +185,8 @@ class expr_prop_fail8_model final : public model_base_crtp<expr_prop_fail8_model
       local_scalar_t__ sigma_phi;
       current_statement__ = 7;
       sigma_phi = stan::math::inv_sqrt(tau_phi);
-      Eigen::Matrix<local_scalar_t__,-1,1> phi;
+      Eigen::Matrix<local_scalar_t__,-1,1> phi =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 9;
       stan::model::assign(phi, phi_std_raw, "assigning variable phi");
       current_statement__ = 10;
@@ -254,7 +255,10 @@ class expr_prop_fail8_model final : public model_base_crtp<expr_prop_fail8_model
       local_scalar_t__ sigma_phi;
       current_statement__ = 7;
       sigma_phi = stan::math::inv_sqrt(tau_phi);
-      stan::math::var_value<Eigen::Matrix<double,-1,1>> phi;
+      stan::math::var_value<Eigen::Matrix<double,-1,1>> phi =
+        stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(N,
+                                                            std::numeric_limits<double>::quiet_NaN(
+                                                              )));
       current_statement__ = 9;
       stan::model::assign(phi, phi_std_raw, "assigning variable phi");
       current_statement__ = 10;
@@ -398,13 +402,15 @@ class expr_prop_fail8_model final : public model_base_crtp<expr_prop_fail8_model
       current_statement__ = 4;
       tau_phi = in__.read<local_scalar_t__>();
       out__.write_free_lb(0, tau_phi);
-      Eigen::Matrix<local_scalar_t__,-1,1> theta_std;
+      Eigen::Matrix<local_scalar_t__,-1,1> theta_std =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 5;
       stan::model::assign(theta_std,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(N),
         "assigning variable theta_std");
       out__.write(theta_std);
-      Eigen::Matrix<local_scalar_t__,-1,1> phi_std_raw;
+      Eigen::Matrix<local_scalar_t__,-1,1> phi_std_raw =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 6;
       stan::model::assign(phi_std_raw,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(N),

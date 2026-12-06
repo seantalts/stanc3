@@ -45,7 +45,8 @@ foo(const T0__& oR_arg__, std::ostream* pstream__) {
     ot = stan::math::num_elements(oR);
     current_statement__ = 4;
     stan::math::validate_non_negative_index("R", "ot", ot);
-    Eigen::Matrix<local_scalar_t__,-1,1> R;
+    Eigen::Matrix<local_scalar_t__,-1,1> R =
+      Eigen::Matrix<local_scalar_t__,-1,1>(ot);
     current_statement__ = 5;
     stan::model::assign(R, oR, "assigning variable R");
     current_statement__ = 6;
@@ -134,7 +135,8 @@ class inliner_same_names_model final : public model_base_crtp<inliner_same_names
         inline_foo_ot10__ = stan::math::num_elements(R);
         current_statement__ = 4;
         stan::math::validate_non_negative_index("R", "ot", inline_foo_ot10__);
-        Eigen::Matrix<local_scalar_t__,-1,1> inline_foo_R11__;
+        Eigen::Matrix<local_scalar_t__,-1,1> inline_foo_R11__ =
+          Eigen::Matrix<local_scalar_t__,-1,1>(inline_foo_ot10__);
         current_statement__ = 5;
         stan::model::assign(inline_foo_R11__, R,
           "assigning variable inline_foo_R11__");
@@ -188,7 +190,10 @@ class inliner_same_names_model final : public model_base_crtp<inliner_same_names
         inline_foo_ot6__ = stan::math::num_elements(R);
         current_statement__ = 4;
         stan::math::validate_non_negative_index("R", "ot", inline_foo_ot6__);
-        stan::math::var_value<Eigen::Matrix<double,-1,1>> inline_foo_R7__;
+        stan::math::var_value<Eigen::Matrix<double,-1,1>> inline_foo_R7__ =
+          stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(inline_foo_ot6__,
+                                                              std::numeric_limits<double>::quiet_NaN(
+                                                                )));
         current_statement__ = 5;
         stan::model::assign(inline_foo_R7__, R,
           "assigning variable inline_foo_R7__");
@@ -256,7 +261,8 @@ class inliner_same_names_model final : public model_base_crtp<inliner_same_names
         inline_foo_ot2__ = stan::math::num_elements(R);
         current_statement__ = 4;
         stan::math::validate_non_negative_index("R", "ot", inline_foo_ot2__);
-        Eigen::Matrix<local_scalar_t__,-1,1> inline_foo_R3__;
+        Eigen::Matrix<local_scalar_t__,-1,1> inline_foo_R3__ =
+          Eigen::Matrix<local_scalar_t__,-1,1>(inline_foo_ot2__);
         current_statement__ = 5;
         stan::model::assign(inline_foo_R3__, R,
           "assigning variable inline_foo_R3__");

@@ -717,37 +717,43 @@ class expr_prop_fail3_model final : public model_base_crtp<expr_prop_fail3_model
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> a;
+      Eigen::Matrix<local_scalar_t__,-1,1> a =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_age);
       current_statement__ = 1;
       stan::model::assign(a,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_age),
         "assigning variable a");
       out__.write(a);
-      Eigen::Matrix<local_scalar_t__,-1,1> b;
+      Eigen::Matrix<local_scalar_t__,-1,1> b =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_edu);
       current_statement__ = 2;
       stan::model::assign(b,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_edu),
         "assigning variable b");
       out__.write(b);
-      Eigen::Matrix<local_scalar_t__,-1,1> c;
+      Eigen::Matrix<local_scalar_t__,-1,1> c =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_age_edu);
       current_statement__ = 3;
       stan::model::assign(c,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_age_edu),
         "assigning variable c");
       out__.write(c);
-      Eigen::Matrix<local_scalar_t__,-1,1> d;
+      Eigen::Matrix<local_scalar_t__,-1,1> d =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_state);
       current_statement__ = 4;
       stan::model::assign(d,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_state),
         "assigning variable d");
       out__.write(d);
-      Eigen::Matrix<local_scalar_t__,-1,1> e;
+      Eigen::Matrix<local_scalar_t__,-1,1> e =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_region_full);
       current_statement__ = 5;
       stan::model::assign(e,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_region_full),
         "assigning variable e");
       out__.write(e);
-      Eigen::Matrix<local_scalar_t__,-1,1> beta;
+      Eigen::Matrix<local_scalar_t__,-1,1> beta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 6;
       stan::model::assign(beta,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(5),

@@ -120,7 +120,8 @@ class partial_eval_multiply_model final : public model_base_crtp<partial_eval_mu
       auto m3 =
         in__.template read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10);
       {
-        Eigen::Matrix<local_scalar_t__,-1,-1> m5;
+        Eigen::Matrix<local_scalar_t__,-1,-1> m5 =
+          Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
         current_statement__ = 3;
         stan::model::assign(m5,
           stan::math::add(
@@ -129,11 +130,13 @@ class partial_eval_multiply_model final : public model_base_crtp<partial_eval_mu
                 stan::model::rvalue(m3, "m3", stan::model::index_multi(idx),
                   stan::model::index_multi(idy)))), m4),
           "assigning variable m5");
-        Eigen::Matrix<local_scalar_t__,-1,-1> m6;
+        Eigen::Matrix<local_scalar_t__,-1,-1> m6 =
+          Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
         current_statement__ = 4;
         stan::model::assign(m6, stan::math::fma(m1, m2, m4),
           "assigning variable m6");
-        Eigen::Matrix<local_scalar_t__,-1,-1> m7;
+        Eigen::Matrix<local_scalar_t__,-1,-1> m7 =
+          Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
         current_statement__ = 5;
         stan::model::assign(m7, stan::math::fma(m1, m2, m4),
           "assigning variable m7");
@@ -180,7 +183,11 @@ class partial_eval_multiply_model final : public model_base_crtp<partial_eval_mu
         in__.template read<
           stan::math::var_value<Eigen::Matrix<double,-1,-1>>>(10, 10);
       {
-        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m5;
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m5 =
+          stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                               10,
+                                                               std::numeric_limits<double>::quiet_NaN(
+                                                                 )));
         current_statement__ = 3;
         stan::model::assign(m5,
           stan::math::add(
@@ -189,11 +196,19 @@ class partial_eval_multiply_model final : public model_base_crtp<partial_eval_mu
                 stan::model::rvalue(m3, "m3", stan::model::index_multi(idx),
                   stan::model::index_multi(idy)))), m4),
           "assigning variable m5");
-        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m6;
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m6 =
+          stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                               10,
+                                                               std::numeric_limits<double>::quiet_NaN(
+                                                                 )));
         current_statement__ = 4;
         stan::model::assign(m6, stan::math::fma(m1, m2, m4),
           "assigning variable m6");
-        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m7;
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>> m7 =
+          stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                               10,
+                                                               std::numeric_limits<double>::quiet_NaN(
+                                                                 )));
         current_statement__ = 5;
         stan::model::assign(m7, stan::math::fma(m1, m2, m4),
           "assigning variable m7");
@@ -278,13 +293,15 @@ class partial_eval_multiply_model final : public model_base_crtp<partial_eval_mu
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,-1> m2;
+      Eigen::Matrix<local_scalar_t__,-1,-1> m2 =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 1;
       stan::model::assign(m2,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10),
         "assigning variable m2");
       out__.write(m2);
-      Eigen::Matrix<local_scalar_t__,-1,-1> m3;
+      Eigen::Matrix<local_scalar_t__,-1,-1> m3 =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 2;
       stan::model::assign(m3,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10),

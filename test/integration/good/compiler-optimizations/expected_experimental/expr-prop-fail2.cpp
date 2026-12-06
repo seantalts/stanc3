@@ -256,7 +256,8 @@ class expr_prop_fail2_model final : public model_base_crtp<expr_prop_fail2_model
       current_statement__ = 1;
       mu = in__.read<local_scalar_t__>();
       out__.write(mu);
-      std::vector<local_scalar_t__> theta;
+      std::vector<local_scalar_t__> theta =
+        std::vector<local_scalar_t__>(J, DUMMY_VAR__);
       current_statement__ = 2;
       stan::model::assign(theta, in__.read<std::vector<local_scalar_t__>>(J),
         "assigning variable theta");

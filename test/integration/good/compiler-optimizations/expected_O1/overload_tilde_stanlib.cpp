@@ -276,7 +276,8 @@ class overload_tilde_stanlib_model final : public model_base_crtp<overload_tilde
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> theta;
+      Eigen::Matrix<local_scalar_t__,-1,1> theta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 1;
       stan::model::assign(theta,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(N),

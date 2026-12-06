@@ -721,6 +721,7 @@ let rec modify_stmt_pattern
           | Stmt.Pattern.Assign e -> Assign (mod_expr false e)
           | Default -> Default
           | Uninit -> Uninit
+          | Unfilled -> Unfilled
         else initialize in
       let decl_type =
         let sized_type = Mir_utils.unsafe_unsized_to_sized_type decl_type in

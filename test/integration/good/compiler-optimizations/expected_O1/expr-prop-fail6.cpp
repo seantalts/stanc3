@@ -392,7 +392,8 @@ js_super_lp(const T0__& y, const T1__& first, const T2__& last, const T3__&
                     stan::model::index_uni(2));
     current_statement__ = 85;
     stan::math::validate_non_negative_index("qnu", "n_occasions", n_occasions);
-    Eigen::Matrix<local_scalar_t__,-1,1> qnu;
+    Eigen::Matrix<local_scalar_t__,-1,1> qnu =
+      Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
     current_statement__ = 86;
     stan::model::assign(qnu, stan::math::subtract(1.0, nu),
       "assigning variable qnu");
@@ -401,7 +402,8 @@ js_super_lp(const T0__& y, const T1__& first, const T2__& last, const T3__&
       current_statement__ = 87;
       stan::math::validate_non_negative_index("qp", "n_occasions",
         n_occasions);
-      Eigen::Matrix<local_scalar_t__,-1,1> qp;
+      Eigen::Matrix<local_scalar_t__,-1,1> qp =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
       current_statement__ = 88;
       stan::model::assign(qp,
         stan::math::subtract(1.0,
@@ -935,7 +937,8 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
           current_statement__ = 85;
           stan::math::validate_non_negative_index("qnu", "n_occasions",
             inline_js_super_lp_n_occasions43__);
-          Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qnu44__;
+          Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qnu44__ =
+            Eigen::Matrix<local_scalar_t__,-1,1>(inline_js_super_lp_n_occasions43__);
           current_statement__ = 86;
           stan::model::assign(inline_js_super_lp_qnu44__,
             stan::math::subtract(1.0, nu),
@@ -946,7 +949,8 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
             current_statement__ = 87;
             stan::math::validate_non_negative_index("qp", "n_occasions",
               inline_js_super_lp_n_occasions43__);
-            Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qp45__;
+            Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qp45__ =
+              Eigen::Matrix<local_scalar_t__,-1,1>(inline_js_super_lp_n_occasions43__);
             current_statement__ = 88;
             stan::model::assign(inline_js_super_lp_qp45__,
               stan::math::subtract(1.0,
@@ -1376,7 +1380,8 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
           current_statement__ = 85;
           stan::math::validate_non_negative_index("qnu", "n_occasions",
             inline_js_super_lp_n_occasions25__);
-          Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qnu26__;
+          Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qnu26__ =
+            Eigen::Matrix<local_scalar_t__,-1,1>(inline_js_super_lp_n_occasions25__);
           current_statement__ = 86;
           stan::model::assign(inline_js_super_lp_qnu26__,
             stan::math::subtract(1.0, nu),
@@ -1387,7 +1392,8 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
             current_statement__ = 87;
             stan::math::validate_non_negative_index("qp", "n_occasions",
               inline_js_super_lp_n_occasions25__);
-            Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qp27__;
+            Eigen::Matrix<local_scalar_t__,-1,1> inline_js_super_lp_qp27__ =
+              Eigen::Matrix<local_scalar_t__,-1,1>(inline_js_super_lp_n_occasions25__);
             current_statement__ = 88;
             stan::model::assign(inline_js_super_lp_qp27__,
               stan::math::subtract(1.0,
@@ -2020,13 +2026,15 @@ class expr_prop_fail6_model final : public model_base_crtp<expr_prop_fail6_model
       current_statement__ = 3;
       psi = in__.read<local_scalar_t__>();
       out__.write_free_lub(0, 1, psi);
-      Eigen::Matrix<local_scalar_t__,-1,1> beta;
+      Eigen::Matrix<local_scalar_t__,-1,1> beta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_occasions);
       current_statement__ = 4;
       stan::model::assign(beta,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_occasions),
         "assigning variable beta");
       out__.write_free_lb(0, beta);
-      Eigen::Matrix<local_scalar_t__,-1,1> epsilon;
+      Eigen::Matrix<local_scalar_t__,-1,1> epsilon =
+        Eigen::Matrix<local_scalar_t__,-1,1>(M);
       current_statement__ = 5;
       stan::model::assign(epsilon,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(M),

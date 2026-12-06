@@ -431,7 +431,7 @@ class off_dce_model final : public model_base_crtp<off_dce_model> {
                     stan::model::index_uni(i)));
           current_statement__ = 16;
           stan::math::validate_non_negative_index("q", "T", T);
-          Eigen::Matrix<double,-1,1> q;
+          Eigen::Matrix<double,-1,1> q = Eigen::Matrix<double,-1,1>(T);
           current_statement__ = 17;
           stan::model::assign(q,
             stan::math::transpose(

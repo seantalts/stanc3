@@ -818,31 +818,36 @@ class dce_fail_model final : public model_base_crtp<dce_fail_model> {
       current_statement__ = 11;
       b_v_prev = in__.read<local_scalar_t__>();
       out__.write(b_v_prev);
-      Eigen::Matrix<local_scalar_t__,-1,1> b_age;
+      Eigen::Matrix<local_scalar_t__,-1,1> b_age =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_age);
       current_statement__ = 12;
       stan::model::assign(b_age,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_age),
         "assigning variable b_age");
       out__.write(b_age);
-      Eigen::Matrix<local_scalar_t__,-1,1> b_edu;
+      Eigen::Matrix<local_scalar_t__,-1,1> b_edu =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_edu);
       current_statement__ = 13;
       stan::model::assign(b_edu,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_edu),
         "assigning variable b_edu");
       out__.write(b_edu);
-      Eigen::Matrix<local_scalar_t__,-1,1> b_region;
+      Eigen::Matrix<local_scalar_t__,-1,1> b_region =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_region);
       current_statement__ = 14;
       stan::model::assign(b_region,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_region),
         "assigning variable b_region");
       out__.write(b_region);
-      Eigen::Matrix<local_scalar_t__,-1,-1> b_age_edu;
+      Eigen::Matrix<local_scalar_t__,-1,-1> b_age_edu =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(n_age, n_edu);
       current_statement__ = 15;
       stan::model::assign(b_age_edu,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(n_age, n_edu),
         "assigning variable b_age_edu");
       out__.write(b_age_edu);
-      Eigen::Matrix<local_scalar_t__,-1,1> b_hat;
+      Eigen::Matrix<local_scalar_t__,-1,1> b_hat =
+        Eigen::Matrix<local_scalar_t__,-1,1>(n_state);
       current_statement__ = 16;
       stan::model::assign(b_hat,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(n_state),

@@ -300,7 +300,8 @@ class expr_prop_fail7_model final : public model_base_crtp<expr_prop_fail7_model
           for (int i = 2; i <= I; ++i) {
             current_statement__ = 13;
             stan::math::validate_non_negative_index("log_q", "K", K);
-            Eigen::Matrix<local_scalar_t__,-1,1> log_q;
+            Eigen::Matrix<local_scalar_t__,-1,1> log_q =
+              Eigen::Matrix<local_scalar_t__,-1,1>(K);
             current_statement__ = 14;
             stan::model::assign(log_q, lcm43__, "assigning variable log_q");
             current_statement__ = 16;
@@ -483,7 +484,10 @@ class expr_prop_fail7_model final : public model_base_crtp<expr_prop_fail7_model
           for (int i = 2; i <= I; ++i) {
             current_statement__ = 13;
             stan::math::validate_non_negative_index("log_q", "K", K);
-            stan::math::var_value<Eigen::Matrix<double,-1,1>> log_q;
+            stan::math::var_value<Eigen::Matrix<double,-1,1>> log_q =
+              stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(K,
+                                                                  std::numeric_limits<double>::quiet_NaN(
+                                                                    )));
             current_statement__ = 14;
             stan::model::assign(log_q, lcm29__, "assigning variable log_q");
             current_statement__ = 16;
@@ -713,7 +717,7 @@ class expr_prop_fail7_model final : public model_base_crtp<expr_prop_fail7_model
         for (int i = 2; i <= I; ++i) {
           current_statement__ = 4;
           stan::math::validate_non_negative_index("log_q", "K", K);
-          Eigen::Matrix<double,-1,1> log_q;
+          Eigen::Matrix<double,-1,1> log_q = Eigen::Matrix<double,-1,1>(K);
           current_statement__ = 5;
           stan::model::assign(log_q, lcm1__, "assigning variable log_q");
           current_statement__ = 8;
@@ -793,7 +797,8 @@ class expr_prop_fail7_model final : public model_base_crtp<expr_prop_fail7_model
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> pi;
+      Eigen::Matrix<local_scalar_t__,-1,1> pi =
+        Eigen::Matrix<local_scalar_t__,-1,1>(K);
       current_statement__ = 1;
       stan::model::assign(pi,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(K),

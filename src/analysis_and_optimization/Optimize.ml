@@ -1417,7 +1417,7 @@ and unenforce_initialize (lst : Stmt.Located.t list) =
             match find_assignment_idx decl_id next_stmt with
             | Some idxs when Index.every_index_is_all idxs ->
                 { stmt with
-                  pattern= Stmt.Pattern.Decl {decl_pat with initialize= Uninit}
+                  pattern= Stmt.Pattern.Decl {decl_pat with initialize= Unfilled}
                 }
             | None | Some _ -> stmt)
         | None -> stmt)

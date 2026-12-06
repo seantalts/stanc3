@@ -160,7 +160,8 @@ class function_in_function_loops_model final : public model_base_crtp<function_i
     try {
       current_statement__ = 1;
       stan::math::validate_non_negative_index("eta", "N", N);
-      Eigen::Matrix<local_scalar_t__,-1,1> eta;
+      Eigen::Matrix<local_scalar_t__,-1,1> eta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 2;
       stan::model::assign(eta, stan::math::rep_vector(0.0, N),
         "assigning variable eta");
@@ -227,7 +228,8 @@ class function_in_function_loops_model final : public model_base_crtp<function_i
     try {
       current_statement__ = 1;
       stan::math::validate_non_negative_index("eta", "N", N);
-      Eigen::Matrix<local_scalar_t__,-1,1> eta;
+      Eigen::Matrix<local_scalar_t__,-1,1> eta =
+        Eigen::Matrix<local_scalar_t__,-1,1>(N);
       current_statement__ = 2;
       stan::model::assign(eta, stan::math::rep_vector(0.0, N),
         "assigning variable eta");

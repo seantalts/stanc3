@@ -140,7 +140,7 @@ class partial_eval_slice_index_model final : public model_base_crtp<partial_eval
       }
       double a = std::numeric_limits<double>::quiet_NaN();
       {
-        Eigen::Matrix<double,-1,1> v;
+        Eigen::Matrix<double,-1,1> v = Eigen::Matrix<double,-1,1>(5);
         current_statement__ = 2;
         stan::model::assign(v,
           (Eigen::Matrix<double,-1,1>(5) << static_cast<double>(1),

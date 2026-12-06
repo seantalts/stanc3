@@ -1002,7 +1002,7 @@ let rec eval_stmt info Stmt.{pattern; meta} =
         let info =
           match initialize with
           | Uninit -> info
-          | Default | Assign _ ->
+          | Unfilled | Default | Assign _ ->
               add_known_size info decl_id (SizedType.get_dims st) in
         ( info
         , Decl

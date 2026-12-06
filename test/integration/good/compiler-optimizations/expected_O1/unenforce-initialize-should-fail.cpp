@@ -88,7 +88,9 @@ class unenforce_initialize_should_fail_model final : public model_base_crtp<unen
     try {
       current_statement__ = 1;
       auto param = in__.template read<local_scalar_t__>();
-      std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> local;
+      std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> local =
+        std::vector<Eigen::Matrix<local_scalar_t__,-1,1>>(2,
+          Eigen::Matrix<local_scalar_t__,-1,1>::Constant(5, DUMMY_VAR__));
       current_statement__ = 2;
       stan::model::assign(local, inputs, "assigning variable local");
       current_statement__ = 7;
@@ -138,7 +140,9 @@ class unenforce_initialize_should_fail_model final : public model_base_crtp<unen
     try {
       current_statement__ = 1;
       auto param = in__.template read<local_scalar_t__>();
-      std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> local;
+      std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> local =
+        std::vector<Eigen::Matrix<local_scalar_t__,-1,1>>(2,
+          Eigen::Matrix<local_scalar_t__,-1,1>::Constant(5, DUMMY_VAR__));
       current_statement__ = 2;
       stan::model::assign(local, inputs, "assigning variable local");
       current_statement__ = 7;

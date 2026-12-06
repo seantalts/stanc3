@@ -1332,19 +1332,22 @@ class optimizations_model final : public model_base_crtp<optimizations_model> {
       current_statement__ = 2;
       phi = in__.read<local_scalar_t__>();
       out__.write(phi);
-      Eigen::Matrix<local_scalar_t__,-1,-1> x_matrix;
+      Eigen::Matrix<local_scalar_t__,-1,-1> x_matrix =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(3, 2);
       current_statement__ = 3;
       stan::model::assign(x_matrix,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(3, 2),
         "assigning variable x_matrix");
       out__.write(x_matrix);
-      Eigen::Matrix<local_scalar_t__,-1,1> x_vector;
+      Eigen::Matrix<local_scalar_t__,-1,1> x_vector =
+        Eigen::Matrix<local_scalar_t__,-1,1>(2);
       current_statement__ = 4;
       stan::model::assign(x_vector,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(2),
         "assigning variable x_vector");
       out__.write(x_vector);
-      Eigen::Matrix<local_scalar_t__,-1,-1> x_cov;
+      Eigen::Matrix<local_scalar_t__,-1,-1> x_cov =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(2, 2);
       current_statement__ = 5;
       stan::model::assign(x_cov,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(2, 2),

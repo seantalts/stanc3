@@ -249,7 +249,8 @@ class inline_expression_soa_model final : public model_base_crtp<inline_expressi
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,-1> p;
+      Eigen::Matrix<local_scalar_t__,-1,-1> p =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 1;
       stan::model::assign(p,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10),

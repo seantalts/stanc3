@@ -87,10 +87,14 @@ class unenforce_initialize_omni_model final : public model_base_crtp<unenforce_i
         in__.template read<
           std::vector<std::vector<std::vector<local_scalar_t__>>>>(3, 4, 5);
       {
-        Eigen::Matrix<local_scalar_t__,-1,1> x;
+        Eigen::Matrix<local_scalar_t__,-1,1> x =
+          Eigen::Matrix<local_scalar_t__,-1,1>(2);
         current_statement__ = 4;
         stan::model::assign(x, y, "assigning variable x");
-        std::vector<std::vector<std::vector<local_scalar_t__>>> arr2;
+        std::vector<std::vector<std::vector<local_scalar_t__>>> arr2 =
+          std::vector<std::vector<std::vector<local_scalar_t__>>>(3,
+            std::vector<std::vector<local_scalar_t__>>(4,
+              std::vector<local_scalar_t__>(5, DUMMY_VAR__)));
         current_statement__ = 6;
         stan::model::assign(arr2, arr, "assigning variable arr2");
         current_statement__ = 7;
@@ -166,10 +170,16 @@ class unenforce_initialize_omni_model final : public model_base_crtp<unenforce_i
         in__.template read<
           std::vector<std::vector<std::vector<local_scalar_t__>>>>(3, 4, 5);
       {
-        stan::math::var_value<Eigen::Matrix<double,-1,1>> x;
+        stan::math::var_value<Eigen::Matrix<double,-1,1>> x =
+          stan::math::var_value<Eigen::Matrix<double,-1,1>>(Eigen::Matrix<double,-1,1>::Constant(2,
+                                                              std::numeric_limits<double>::quiet_NaN(
+                                                                )));
         current_statement__ = 4;
         stan::model::assign(x, y, "assigning variable x");
-        std::vector<std::vector<std::vector<local_scalar_t__>>> arr2;
+        std::vector<std::vector<std::vector<local_scalar_t__>>> arr2 =
+          std::vector<std::vector<std::vector<local_scalar_t__>>>(3,
+            std::vector<std::vector<local_scalar_t__>>(4,
+              std::vector<local_scalar_t__>(5, DUMMY_VAR__)));
         current_statement__ = 6;
         stan::model::assign(arr2, arr, "assigning variable arr2");
         current_statement__ = 7;
@@ -290,7 +300,8 @@ class unenforce_initialize_omni_model final : public model_base_crtp<unenforce_i
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> y;
+      Eigen::Matrix<local_scalar_t__,-1,1> y =
+        Eigen::Matrix<local_scalar_t__,-1,1>(2);
       current_statement__ = 1;
       stan::model::assign(y,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(2),

@@ -389,13 +389,15 @@ class inline_functions_varmat_model final : public model_base_crtp<inline_functi
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,1> p_single_ret_vec;
+      Eigen::Matrix<local_scalar_t__,-1,1> p_single_ret_vec =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 1;
       stan::model::assign(p_single_ret_vec,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(5),
         "assigning variable p_single_ret_vec");
       out__.write(p_single_ret_vec);
-      Eigen::Matrix<local_scalar_t__,-1,1> p_multi_ret_vec;
+      Eigen::Matrix<local_scalar_t__,-1,1> p_multi_ret_vec =
+        Eigen::Matrix<local_scalar_t__,-1,1>(5);
       current_statement__ = 2;
       stan::model::assign(p_multi_ret_vec,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,1>>(5),

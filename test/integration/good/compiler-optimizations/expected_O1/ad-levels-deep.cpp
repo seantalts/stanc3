@@ -87,11 +87,13 @@ class ad_levels_deep_model final : public model_base_crtp<ad_levels_deep_model> 
       current_statement__ = 1;
       auto X_p =
         in__.template read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10);
-      Eigen::Matrix<local_scalar_t__,-1,-1> X_tp1;
+      Eigen::Matrix<local_scalar_t__,-1,-1> X_tp1 =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 2;
       stan::model::assign(X_tp1, stan::math::exp(X_data),
         "assigning variable X_tp1");
-      Eigen::Matrix<local_scalar_t__,-1,-1> X_tp2;
+      Eigen::Matrix<local_scalar_t__,-1,-1> X_tp2 =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 3;
       stan::model::assign(X_tp2, stan::math::exp(X_tp1),
         "assigning variable X_tp2");
@@ -134,11 +136,19 @@ class ad_levels_deep_model final : public model_base_crtp<ad_levels_deep_model> 
       auto X_p =
         in__.template read<
           stan::math::var_value<Eigen::Matrix<double,-1,-1>>>(10, 10);
-      stan::math::var_value<Eigen::Matrix<double,-1,-1>> X_tp1;
+      stan::math::var_value<Eigen::Matrix<double,-1,-1>> X_tp1 =
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                             10,
+                                                             std::numeric_limits<double>::quiet_NaN(
+                                                               )));
       current_statement__ = 2;
       stan::model::assign(X_tp1, stan::math::exp(X_data),
         "assigning variable X_tp1");
-      stan::math::var_value<Eigen::Matrix<double,-1,-1>> X_tp2;
+      stan::math::var_value<Eigen::Matrix<double,-1,-1>> X_tp2 =
+        stan::math::var_value<Eigen::Matrix<double,-1,-1>>(Eigen::Matrix<double,-1,-1>::Constant(10,
+                                                             10,
+                                                             std::numeric_limits<double>::quiet_NaN(
+                                                               )));
       current_statement__ = 3;
       stan::model::assign(X_tp2, stan::math::exp(X_tp1),
         "assigning variable X_tp2");
@@ -242,7 +252,8 @@ class ad_levels_deep_model final : public model_base_crtp<ad_levels_deep_model> 
     // suppress unused var warning
     (void) DUMMY_VAR__;
     try {
-      Eigen::Matrix<local_scalar_t__,-1,-1> X_p;
+      Eigen::Matrix<local_scalar_t__,-1,-1> X_p =
+        Eigen::Matrix<local_scalar_t__,-1,-1>(10, 10);
       current_statement__ = 1;
       stan::model::assign(X_p,
         in__.read<Eigen::Matrix<local_scalar_t__,-1,-1>>(10, 10),

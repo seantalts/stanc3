@@ -171,11 +171,11 @@ class partial_eval_lmultiply_matrix_model final : public model_base_crtp<partial
       if (stan::math::logical_negation(emit_generated_quantities__)) {
         return ;
       }
-      Eigen::Matrix<double,-1,-1> P;
+      Eigen::Matrix<double,-1,-1> P = Eigen::Matrix<double,-1,-1>(2, 2);
       current_statement__ = 1;
       stan::model::assign(P, stan::math::multiply(A, stan::math::log(B)),
         "assigning variable P");
-      Eigen::Matrix<double,-1,-1> Q;
+      Eigen::Matrix<double,-1,-1> Q = Eigen::Matrix<double,-1,-1>(2, 2);
       current_statement__ = 2;
       stan::model::assign(Q, stan::math::lmultiply(x, B),
         "assigning variable Q");

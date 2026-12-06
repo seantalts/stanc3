@@ -5159,6 +5159,7 @@ let print_decl_inits stmts =
         let init =
           match initialize with
           | Stmt.Pattern.Uninit -> "Uninit"
+          | Unfilled -> "Unfilled"
           | Default -> "Default"
           | Assign _ -> "Assign" in
         print_endline (decl_id ^ ": " ^ init)
@@ -5183,5 +5184,5 @@ let%expect_test "allow uninitialized decls: tuple component assignment" =
   [%expect {|
     mu: Default
     t: Default
-    u: Uninit
+    u: Unfilled
     |}]
