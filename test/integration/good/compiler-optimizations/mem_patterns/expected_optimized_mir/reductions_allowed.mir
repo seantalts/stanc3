@@ -8,6 +8,7 @@ Optimization hazard warning (Line 17): SoA warning: Right hand side contains onl
 Optimization hazard warning (Line 18): SoA warning: Right hand side contains only AoS expressions: aos_y
 Optimization hazard warning (Line 23): SoA warning: Right hand side contains only AoS expressions: tp_matrix_aos_from_mix
 Optimization hazard warning (Line 23): SoA warning: Right hand side of assignment is all AoS: aos_x, aos_y, tp_matrix_aos_from_mix
+Optimization hazard warning (Line 23): SoA warning: The right hand side of the assignment gets its value from a matrix ternary, which is always AoS: aos_x, aos_y, tp_matrix_aos_from_mix
 Optimization hazard warning (Line 24): SoA warning: Function 'okay_reduction' on right hand side of assignment is not supported by SoA: aos_x, tp_matrix_from_udf_reduced_soa
 Optimization hazard warning (Line 24): SoA warning: Right hand side contains only AoS expressions: tp_matrix_from_udf_reduced_soa
 Optimization hazard warning (Line 24): SoA warning: Right hand side of assignment is all AoS: aos_x, tp_matrix_from_udf_reduced_soa
