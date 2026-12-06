@@ -68,8 +68,8 @@ transformed data {
     data array[int, 3] arr;
     arr = FnMakeArray__(2, 3, 1);
     data array[matrix[3, 4], 5] mat;
-    FnPrint__(mat[4, 2]);
- |}]
+    FnPrint__(mat[3:, 2:][2, 1]);
+    |}]
 
 let%expect_test "matrix array multi indexing " =
   Test_utils.mir_of_string
