@@ -1089,10 +1089,13 @@ let rec eval_stmt info Stmt.{pattern; meta} =
         (erase_stmt info thn, IfElse (cond, thn, Some els) |> swrap)
     | other -> (info, Stmt.Pattern.map expr Fun.id other |> swrap)
   with
-  | Rejected (loc, m) ->
-      ( info
-      , { pattern= NRFunApp (CompilerInternal FnReject, [Expr.Helpers.str m])
-        ; meta= loc } )
+  | Rejected (loc, m) -> (
+      match pattern with
+      | Decl _ -> (info, swrap pattern)
+      | _ ->
+          ( info
+          , { pattern= NRFunApp (CompilerInternal FnReject, [Expr.Helpers.str m])
+            ; meta= loc } ))
   | Integer_overflow -> (erase_stmt info {pattern; meta}, {pattern; meta})
 
 let eval_stmt s = eval_stmt empty_sizes s |> snd

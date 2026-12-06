@@ -38,6 +38,7 @@ compares unoptimized and optimized output of the same program.
 | Function inlining | A nontrivial scalar argument used several times in the body was evaluated once per use. | not recorded | 767e8e5b0 |
 | Dataflow passes | Constant propagation, copy propagation, dead code elimination and partial evaluation each ran twice over the program blocks, and once over each function body. Function bodies show that one run was intended. Removing the second run makes forced O1 about 1.9x faster on the largest stanli corpus models (mlumr_survival_relaxed 9.3 s to 4.8 s). | Reading `transform_program` while measuring O1 compile time | 2551bc4ce |
 | Partial evaluation, constant propagation | Real constant arithmetic was folded and printed with `Float.to_string`, so `1.0 / 0.0` became the literal `inf` and `0.0 / 0.0` became `nan`. The generated C++ did not compile. The fold is now skipped when the result is not finite. | Hunting for O1 bugs on stan-dev/stanc3 master | the commit that adds this row |
+| Partial evaluation | When a statement divided an integer by zero, the whole statement became a reject. For a declaration this removed a variable that later code still used. With `int k = 0;` and `vector[5 %/% k] v` in a branch that never runs, constant propagation sets `k` to 0, the size variable `v_1dim__` disappears, and the generated C++ did not compile. A declaration that rejects is now kept as written. | Hunting for O1 bugs on stan-dev/stanc3 master | the commit that adds this row |
 
 ## Open
 

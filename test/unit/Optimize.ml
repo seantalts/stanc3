@@ -1328,7 +1328,8 @@ model {
       |}
   in
   print_log_prob mir;
-  [%expect {|
+  [%expect
+    {|
     real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
     {
       tuple_ad(var, var)tuple(real, real) t;
@@ -2067,7 +2068,9 @@ let%expect_test "dead code elimination decl" =
         }
       } |}]
 
-let%expect_test "dead code elimination sweeps the model block once, as it does a function body" =
+let%expect_test
+    "dead code elimination sweeps the model block once, as it does a function \
+     body" =
   let mir =
     reset_and_mir_of_string
       {|
@@ -2412,6 +2415,51 @@ let%expect_test "partial evaluate reject" =
         if(!(emit_generated_quantities__)) return;
       } |}]
 
+let%expect_test "partial evaluate reject in a size keeps the declaration" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        int n;
+      }
+      model {
+        if (n < 0) {
+          vector[5 %/% 0] v;
+          print(v);
+        }
+      }
+      |}
+  in
+  let mir = partial_evaluation mir in
+  Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
+  [%expect
+    {|
+    input_vars {
+      int n;
+    }
+
+    prepare_data {
+      data int n;
+    }
+
+    log_prob {
+      {
+        if((n < 0)) {
+          data int v_1dim__ = (5 %/% 0);
+          FnValidateSize__("v", "5 %/% 0", v_1dim__);
+          vector[v_1dim__] v;
+          FnPrint__(v);
+        }
+      }
+    }
+
+
+    generate_quantities {
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+    |}]
+
 let%expect_test "partial evaluation keeps integer arithmetic integer" =
   let mir =
     reset_and_mir_of_string
@@ -2426,10 +2474,12 @@ let%expect_test "partial evaluation keeps integer arithmetic integer" =
         print(x[d * (i - 1) + j]);
         print(x[1] * x[2] + x[3]);
       }
-      |} in
+      |}
+  in
   let mir = partial_evaluation mir in
   Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
-  [%expect {|
+  [%expect
+    {|
     input_vars {
       int d;
       int i;
