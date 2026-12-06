@@ -880,8 +880,7 @@ let rec simplify_index_expr pattern =
     match pattern with
     | Pattern.Indexed
         ( {pattern= Indexed (obj, inner_indices); meta}
-        , (Single ({meta= Expr.Typed.Meta.{type_= UInt; _}; _} as single_e) as
-           single)
+        , (Single {meta= Expr.Typed.Meta.{type_= UInt; _}; _} as single)
           :: outer_tl )
       when List.exists ~f:is_multi_index inner_indices -> (
         let idx =
@@ -913,23 +912,7 @@ let rec simplify_index_expr pattern =
                  ( { pattern= Indexed (obj, inner_singles @ [single] @ inner_tl)
                    ; meta }
                  , outer_tl ))
-        | inner_singles, Between (bot, _) :: inner_tl
-         |inner_singles, Upfrom bot :: inner_tl ->
-            (* v[x:y][z] -> v[x+z-1] *)
-            (* XXX generate check *)
-            simplify_index_expr
-              (Indexed
-                 ( { pattern=
-                       Indexed
-                         ( obj
-                         , inner_singles
-                           @ [ Index.Single
-                                 Expr.Helpers.(
-                                   binop (binop bot Plus single_e) Minus
-                                     loop_bottom) ]
-                           @ inner_tl )
-                   ; meta }
-                 , outer_tl ))
+        | _, (Between _ | Upfrom _) :: _ -> pattern
         | inner_singles, (([] | Single _ :: _) as multis) ->
             Common.ICE.(
               let pp = Fmt.list (Index.pp Expr.Typed.pp) in
