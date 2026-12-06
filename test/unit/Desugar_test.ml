@@ -121,6 +121,7 @@ transformed data {
   print(log(1-x[:])[:]);
 } |}
   |> Optimize.partial_evaluation |> print_tdata;
-  [%expect {|
+  [%expect
+    {|
     data vector[3] x;
-    FnPrint__(log1m(x)); |}]
+    FnPrint__(log((promote(1, real, data) - x))); |}]
