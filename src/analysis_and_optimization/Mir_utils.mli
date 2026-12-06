@@ -153,6 +153,15 @@ val subst_stmt_base :
 (** Substitute variables occurring at the top level in statements according to
     the provided Map. *)
 
+val copy_subst_stmt_base :
+     string Set.Poly.t
+  -> Expr.Typed.t String.Map.t
+  -> (Expr.Typed.t, 'a) Stmt.Pattern.t
+  -> (Expr.Typed.t, 'a) Stmt.Pattern.t
+(** Like [subst_stmt_base], but when a variable is replaced by one of the given
+    data variables inside a branch of an autodiff ternary, that branch is
+    promoted, as the frontend would have done. *)
+
 val subst_stmt : Expr.Typed.t String.Map.t -> Stmt.Located.t -> Stmt.Located.t
 (** Substitute variables occurring anywhere in a statement according to the
     provided Map. *)

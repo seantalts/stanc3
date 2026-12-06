@@ -1988,6 +1988,36 @@ let%expect_test "copy propagation after assigning a global" =
     }
     |}]
 
+let%expect_test
+    "copy propagation of data into a ternary branch keeps the promotion" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        vector[2] dv;
+        int c;
+      }
+      parameters {
+        vector[2] v;
+      }
+      model {
+        vector[2] x = dv;
+        target += normal_lpdf(c ? x : v | 0, 1);
+      }
+      |}
+  in
+  copy_propagation mir |> print_log_prob;
+  [%expect
+    {|
+    vector[2] v;
+    {
+      vector[2] x;
+      x = dv;
+      target += normal_lpdf((c ? promote(dv, real, var) : v),
+                            promote(0, real, data), promote(1, real, data));
+    }
+    |}]
+
 let%expect_test "dead code elimination" =
   let mir =
     reset_and_mir_of_string
