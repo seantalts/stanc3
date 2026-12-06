@@ -381,9 +381,10 @@ let rec inline_function_expression propto adt fim (Expr.{pattern; _} as e) =
       (dl1 @ dl2, sl1 @ sl2, {e with pattern= EOr (e1, e2)})
 
 (** like [inline_function_expression] but the resulting expression is guaranteed
-    to be 'simple', i.e. a variable or literal. This variable should be treated
-    as 'local', only in scope after the returned statements. *)
-and inline_bind ?(f = Fun.id) name tag propto adt fim e =
+    to be 'simple', i.e. a variable or literal. With [local], this variable is
+    only in scope after the returned statements. Otherwise it is declared with
+    the returned declarations, so running the statements again updates it. *)
+and inline_bind ?(f = Fun.id) ?(local = false) name tag propto adt fim e =
   let decls, stmts, e = inline_function_expression propto adt fim e in
   match e.pattern with
   | Var _ | Lit _
@@ -394,16 +395,22 @@ and inline_bind ?(f = Fun.id) name tag propto adt fim e =
       (* nontrivial values get bound to a variable to avoid re-evaluation *)
       let temp = gen_inline_var name tag in
       let e = f e in
-      ( decls
-      , stmts (* NB: Breaking the usual pattern on purpose *)
-        @ [ Stmt.Pattern.Decl
-              { decl_adtype= e.meta.adlevel
-              ; decl_type=
-                  Sized (unsafe_unsized_to_sized_type (Unsized e.meta.type_))
-              ; decl_id= temp
-              ; decl_annotations= []
-              ; initialize= Assign e } ]
-      , {e with pattern= Var temp} )
+      let decl initialize =
+        Stmt.Pattern.Decl
+          { decl_adtype= e.meta.adlevel
+          ; decl_type=
+              Sized (unsafe_unsized_to_sized_type (Unsized e.meta.type_))
+          ; decl_id= temp
+          ; decl_annotations= []
+          ; initialize } in
+      if local then
+        (decls, stmts @ [decl (Assign e)], {e with pattern= Var temp})
+      else
+        ( decls @ [decl Uninit]
+        , stmts
+          @ [ Stmt.Pattern.Assignment
+                (Stmt.Helpers.lvariable temp, e.meta.type_, e) ]
+        , {e with pattern= Var temp} )
 
 and inline_function_arguments fname propto adt fim args es =
   let inline_function_argument (name, e) =
@@ -412,7 +419,7 @@ and inline_function_arguments fname propto adt fim args es =
         (* Avoid copies *)
         Expr.Helpers.internal_funapp FnToRef [e] e.meta
       else e in
-    inline_bind ~f (fname ^ "_" ^ name) "arg" propto adt fim e in
+    inline_bind ~f ~local:true (fname ^ "_" ^ name) "arg" propto adt fim e in
   inline_list inline_function_argument (List.combine args es)
 
 and inline_function_index propto adt fim i =
