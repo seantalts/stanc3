@@ -273,6 +273,15 @@ let compute_suffix_and_map propto suffix fim =
   | FnDist (x, _) -> (FnDist (x, Normalized), fim.plain)
   | _ -> (suffix, fim.plain)
 
+(** The result of an inlined call has the autodiff level of the block it is
+    inlined into, which can be higher than the level of the expressions that
+    contain the call. *)
+let rec reads_autodiff (e : Expr.Typed.t) =
+  let ut = e.meta.type_ in
+  (not (UnsizedType.is_int_type ut || UnsizedType.is_fun_type ut))
+  && (UnsizedType.is_autodifftype e.meta.adlevel
+     || Expr.Pattern.fold (fun b e -> b || reads_autodiff e) false e.pattern)
+
 (* Triple is (declaration list, statement list, return expression) *)
 let rec inline_function_expression propto adt fim (Expr.{pattern; _} as e) =
   let inline_expr = inline_function_expression propto adt fim in
@@ -314,10 +323,11 @@ let rec inline_function_expression propto adt fim (Expr.{pattern; _} as e) =
                   Option.map ~f:unsafe_unsized_to_sized_type rt
                   |> Option.map ~f:(fun s -> Type.Sized s)
                   |> Option.get in
+                let decl_adtype =
+                  UnsizedType.fill_adtype_for_type adt
+                    (Type.to_unsized decl_type) in
                 ( [ Stmt.Pattern.Decl
-                      { decl_adtype=
-                          UnsizedType.fill_adtype_for_type adt
-                            (Type.to_unsized decl_type)
+                      { decl_adtype
                       ; decl_id= inline_return_name
                       ; decl_type
                       ; initialize= Uninit
@@ -332,7 +342,7 @@ let rec inline_function_expression propto adt fim (Expr.{pattern; _} as e) =
                   ; meta=
                       Expr.Typed.Meta.
                         { type_= Type.to_unsized decl_type
-                        ; adlevel= adt
+                        ; adlevel= decl_adtype
                         ; loc= Location_span.empty } } ) in
               let d_list = d_list @ d_list2 in
               let s_list = s_list @ s_list2 in
@@ -395,9 +405,14 @@ and inline_bind ?(f = Fun.id) ?(local = false) name tag propto adt fim e =
       (* nontrivial values get bound to a variable to avoid re-evaluation *)
       let temp = gen_inline_var name tag in
       let e = f e in
+      let adlevel =
+        if UnsizedType.is_autodifftype e.meta.adlevel || not (reads_autodiff e)
+        then e.meta.adlevel
+        else UnsizedType.fill_adtype_for_type adt e.meta.type_ in
+      let e = {e with meta= {e.meta with adlevel}} in
       let decl initialize =
         Stmt.Pattern.Decl
-          { decl_adtype= e.meta.adlevel
+          { decl_adtype= adlevel
           ; decl_type=
               Sized (unsafe_unsized_to_sized_type (Unsized e.meta.type_))
           ; decl_id= temp

@@ -1584,6 +1584,108 @@ model {
     }
     |}]
 
+let%expect_test "inline function result used in an argument, data arguments" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+functions {
+  vector fv(vector a) {
+    return 2 * a;
+  }
+  tuple(real, real) ft(real a) {
+    return (a, 2 * a);
+  }
+  real fr(real a, real b) {
+    return a * b;
+  }
+}
+data {
+  vector[2] dv;
+  real d;
+}
+parameters {
+  real mu;
+}
+model {
+  target += fr(mu, fv(dv)[1]);
+  target += fr(mu, ft(d).1);
+  target += fr(mu, sum(fv(dv)));
+}
+      |}
+  in
+  let mir = function_inlining mir in
+  Fmt.str "@[<v>%a@]" (Fmt.list Stmt.Located.pp) mir.log_prob |> print_endline;
+  [%expect
+    {|
+    real mu;
+    {
+      vector[0] inline_fv_return2__;
+      real inline_fr_return1__;
+      {
+        inline_fv_return2__ = (promote(2, real, data) * dv);
+      }
+      real inline_fr_b_arg4__ = inline_fv_return2__[1];
+      {
+        inline_fr_return1__ = (mu * inline_fr_b_arg4__);
+      }
+      target += inline_fr_return1__;
+      tuple_ad(var, var)tuple(real, real) inline_ft_return7__;
+      real inline_fr_return6__;
+      {
+        inline_ft_return7__ = FnMakeTuple__(d, (promote(2, real, data) * d));
+      }
+      real inline_fr_b_arg9__ = inline_ft_return7__.1;
+      {
+        inline_fr_return6__ = (mu * inline_fr_b_arg9__);
+      }
+      target += inline_fr_return6__;
+      vector[0] inline_fv_return12__;
+      real inline_fr_return11__;
+      {
+        inline_fv_return12__ = (promote(2, real, data) * dv);
+      }
+      real inline_fr_b_arg14__ = sum(inline_fv_return12__);
+      {
+        inline_fr_return11__ = (mu * inline_fr_b_arg14__);
+      }
+      target += inline_fr_return11__;
+    }
+    |}]
+
+let%expect_test "ad-levels after inlining a function that returns a tuple" =
+  let mir =
+    reset_and_mir_with_passes
+      ["inlining"; "copy-propagation"; "ad-levels"]
+      {|
+functions {
+  tuple(real, real) f(real a) {
+    return (a, a);
+  }
+}
+parameters {
+  real mu;
+}
+model {
+  tuple(real, real) t = f(mu);
+  target += -0.5 * t.2 ^ 2;
+}
+      |}
+  in
+  print_log_prob mir;
+  [%expect
+    {|
+    real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+    {
+      tuple_ad(var, var)tuple(real, real) t;
+      tuple_ad(var, var)tuple(real, real) inline_f_return3__;
+      {
+        inline_f_return3__ = FnMakeTuple__(mu, mu);
+      }
+      t = inline_f_return3__;
+      target += (-(0.5) * (inline_f_return3__.2 ^ 2));
+    }
+    |}]
+
 let%expect_test "unroll nested loop" =
   let mir =
     reset_and_mir_of_string
