@@ -5254,3 +5254,39 @@ let%expect_test "soa: rep_vector inside a tuple or array literal stays AoS" =
       target += FnMakeArray__(rep_vector(mu, 2), pav[1])[2][1];
     }
     |}]
+
+
+let%expect_test "soa: ternaries nested in another expression are inspected" =
+  reset_and_mir_with_passes ["soa"]
+    {|
+      data {
+        vector[2] dv;
+        int c;
+      }
+      parameters {
+        real mu;
+        vector[2] v;
+        vector[2] w;
+        array[2] real pa;
+      }
+      model {
+        target += c ? mu : dot_product(c ? v : dv, v);
+        target += square((c ? to_array_1d(w) : pa)[2]);
+      }
+      |}
+  |> print_rev_log_prob;
+  [%expect
+    {|
+    real mu = (FnReadParam(constrain Identity)(dims())(mem_pattern SoA))__();
+    vector[2]
+      v = (FnReadParam(constrain Identity)(dims(2))(mem_pattern AoS))__();
+    vector[2]
+      w = (FnReadParam(constrain Identity)(dims(2))(mem_pattern AoS))__();
+    array[real, 2]
+      pa = (FnReadParam(constrain Identity)(dims(2))(mem_pattern SoA))__(
+      );
+    {
+      target += (c ? mu : dot_product((c ? v : promote(dv, real, var)), v));
+      target += square((c ? to_array_1d(w) : pa)[2]);
+    }
+    |}]

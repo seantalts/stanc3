@@ -164,16 +164,18 @@ let rec query_initial_demotable_expr (in_loop : bool) (stmt_linenum : int)
   | TupleProjection (expr, _) -> query_expr acc expr
   | TernaryIf (predicate, texpr, fexpr) ->
       let predicate_demotes = query_expr acc predicate in
+      let branch_demotes =
+        Set.Poly.union (query_expr acc texpr) (query_expr acc fexpr) in
       let full_set =
         Set.Poly.union
           (Set.Poly.union predicate_demotes (query_var_eigen_names texpr))
           (query_var_eigen_names fexpr) in
-      if Set.Poly.is_empty full_set then full_set
+      if Set.Poly.is_empty full_set then branch_demotes
       else
         let failure_str = concat_set_str (Set.Poly.inter acc full_set) in
         let msg = "Used in a ternary operator which is not allowed:" in
         user_warning_op SoA stmt_linenum msg failure_str;
-        full_set
+        Set.Poly.union full_set branch_demotes
   | EAnd (lhs, rhs) | EOr (lhs, rhs) ->
       (* We need to get the demotes from both sides *)
       let full_lhs_rhs =
