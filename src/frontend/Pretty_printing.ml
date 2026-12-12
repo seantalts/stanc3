@@ -450,7 +450,7 @@ and pp_statement ppf ({stmt= s_content; smeta= {loc}} as ss : untyped_statement)
         pp_expression e
   | NRFunApp (_, id, es) ->
       pf ppf "%a(@,%a);@]" pp_start_funapp id pp_list_of_expression (es, loc)
-  | StrFunApp (_, id, ps) ->
+  | StrFunApp (_, id, ps, _) ->
       pf ppf "%a(@,%a);@]" pp_start_funapp id pp_list_of_printables ps
   | TargetPE e -> pf ppf "target += %a;" pp_expression e
   | JacobianPE e -> pf ppf "jacobian += %a;" pp_expression e

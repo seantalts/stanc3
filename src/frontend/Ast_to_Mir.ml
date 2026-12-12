@@ -340,7 +340,8 @@ let rec subst_stmt env (s : Ast.typed_statement) =
   | Reject ps -> (env, stmt (Reject (merge_string_literals (printables ps))))
   | FatalError ps ->
       (env, stmt (FatalError (merge_string_literals (printables ps))))
-  | StrFunApp (kind, id, ps) -> (env, stmt (StrFunApp (kind, id, printables ps)))
+  | StrFunApp (kind, id, ps, locs) ->
+      (env, stmt (StrFunApp (kind, id, printables ps, locs)))
   | VarDecl ({decl_type; transformation; variables; _} as decl) ->
       let decl_type = SizedType.map sub_e decl_type in
       let transformation = Transformation.map sub_e transformation in
@@ -770,7 +771,8 @@ let rec trans_stmt ud_dists (declc : decl_context) (ts : Ast.typed_statement) =
       trans_single_assignment smeta lhs assign_rhs assign_op
   | Ast.NRFunApp (fn_kind, {name; _}, args) ->
       NRFunApp (trans_fn_kind fn_kind name, trans_exprs args) |> swrap
-  | Ast.StrFunApp (_, id, ps) -> inline_string_helper ud_dists declc smeta id ps
+  | Ast.StrFunApp (_, id, ps, _) ->
+      inline_string_helper ud_dists declc smeta id ps
   | Ast.TargetPE e -> TargetPE (trans_expr e) |> swrap
   | Ast.JacobianPE e -> JacobianPE (trans_expr e) |> swrap
   | Ast.Tilde {arg; distribution; args; truncation; kind} ->

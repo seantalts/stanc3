@@ -1039,7 +1039,11 @@ atomic_statement:
       match Option.all (List.map ps ~f:(function PExpr e -> Some e | _ -> None))
       with
       | Some args -> NRFunApp ((), id, args)
-      | None -> StrFunApp ((), id, ps)
+      | None ->
+          let locs =
+            List.map fargs ~f:(fun (_, loc) -> location_span_of_positions loc)
+          in
+          StrFunApp ((), id, ps, locs)
     }
   | e = expression TILDE id = identifier LPAREN
     es = separated_list(COMMA, expression) RPAREN

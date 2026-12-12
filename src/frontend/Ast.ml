@@ -149,9 +149,14 @@ type ('e, 's, 'l, 'f) statement =
   | Assignment of
       {assign_lhs: 'l lvalue_pack; assign_op: assignmentoperator; assign_rhs: 'e}
   | NRFunApp of 'f * identifier * 'e list
-  | StrFunApp of 'f * identifier * 'e printable list
+  | StrFunApp of
+      'f
+      * identifier
+      * 'e printable list
+      * (Location_span.t list[@sexp.opaque] [@compare.ignore])
       (** A call statement with at least one string argument, which is only
-          valid for a [--stdlib] check helper with [string] parameters. *)
+          valid for a [--stdlib] check helper with [string] parameters. The list
+          holds the location of each argument, for error messages. *)
   | TargetPE of 'e
   | JacobianPE of 'e
   | Tilde of
@@ -418,11 +423,16 @@ let resolve_string_params names (body : untyped_statement) =
       | Print ps -> Print (printables ps)
       | Reject ps -> Reject (printables ps)
       | FatalError ps -> FatalError (printables ps)
-      | StrFunApp (k, id, ps) -> StrFunApp (k, id, printables ps)
+      | StrFunApp (k, id, ps, locs) -> StrFunApp (k, id, printables ps, locs)
       | NRFunApp (k, id, es) ->
           let ps = List.map ~f:to_printable es in
           if List.exists ps ~f:(function PStringParam _ -> true | _ -> false)
-          then StrFunApp (k, id, ps)
+          then
+            StrFunApp
+              ( k
+              , id
+              , ps
+              , List.map es ~f:(fun (e : untyped_expression) -> e.emeta.loc) )
           else stmt
       | _ -> map_statement Fun.id go Fun.id stmt in
     {stmt; smeta} in
@@ -476,7 +486,7 @@ let get_loc_tf (t : untyped_expression Transformation.t) =
 let get_first_loc (s : untyped_statement) =
   match s.stmt with
   | NRFunApp (_, id, _)
-   |StrFunApp (_, id, _)
+   |StrFunApp (_, id, _, _)
    |For {loop_variable= id; _}
    |ForEach (id, _, _)
    |FunDef {funname= id; _} ->

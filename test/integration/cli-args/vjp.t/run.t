@@ -222,3 +222,81 @@ Errors in the pullback function
       │    ^^^^^^^^^^^ Pullback function "f_vjp" for "@vjp" must be defined in Stan, with a body.
     4 │    real f(real x) { return x; }
   [1]
+
+@vjp cannot be used on _lp, _jacobian or _rng functions
+  $ stanc primal_lp.stan
+  error: "@vjp" cannot be used on "f_lp", because it can change the target with "target +=", and that contribution to the gradient would be lost.
+      ┌─ primal_lp.stan:3:3
+    2 │    real f_vjp(real x, real y, real dy) { return dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ "@vjp" cannot be used on "f_lp", because it can change the target with "target +=", and that contribution to the gradient would be lost.
+    4 │    real f_lp(real x) {
+  [1]
+  $ stanc primal_jacobian.stan
+  error: "@vjp" cannot be used on "f_jacobian", because it can change the target with "jacobian +=", and that contribution to the gradient would be lost.
+      ┌─ primal_jacobian.stan:3:3
+    2 │    real f_vjp(real x, real y, real dy) { return dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ "@vjp" cannot be used on "f_jacobian", because it can change the target with "jacobian +=", and that contribution to the gradient would be lost.
+    4 │    real f_jacobian(real x) {
+  [1]
+  $ stanc primal_rng.stan
+  error: "@vjp" cannot be used on "f_rng", because it draws random numbers, which have no gradient.
+      ┌─ primal_rng.stan:3:3
+    2 │    real f_vjp(real x, real y, real dy) { return dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ "@vjp" cannot be used on "f_rng", because it draws random numbers, which have no gradient.
+    4 │    real f_rng(real x) { return normal_rng(x, 1); }
+  [1]
+
+It can be used on _lpdf and _lpmf functions
+  $ stanc primal_lpdf.stan
+
+The pullback can be overloaded, and the overload with the expected signature is used
+  $ stanc overloaded.stan
+
+A function that returns a tuple gets the tuple and its adjoint
+  $ stanc tuple_return.stan
+
+A data argument gets an adjoint like any other argument that is not an integer
+  $ stanc data_arg.stan
+  $ stanc data_arg_wrong.stan
+  error: Pullback function "f_vjp" for "@vjp" must return tuple(real, real) but it returns real.
+      ┌─ data_arg_wrong.stan:3:3
+    2 │    real f_vjp(real a, real b, real y, real dy) { return a * dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ Pullback function "f_vjp" for "@vjp" must return tuple(real,
+      │                                                                       real) but it returns real.
+    4 │    real f(data real a, real b) { return a * b; }
+  [1]
+
+The purity check follows a cycle in the call graph
+  $ stanc cycle.stan
+  $ stanc cycle_rejects.stan
+  error: Pullback function "f_vjp" for "@vjp" cannot call reject or fatal_error.
+      ┌─ cycle_rejects.stan:8:3
+    3 │    real even(real x, int n) {
+    4 │      if (n < 0) reject("n must not be negative");
+      │                 --------------------------------- This statement can throw an error.
+    5 │      return n == 0 ? 1 : x * odd(x, n - 1);
+    6 │    }
+    7 │    real f_vjp(real x, real y, real dy) { return odd(x, 4) * dy; }
+    8 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ Pullback function "f_vjp" for "@vjp" cannot call reject or fatal_error.
+    9 │    real f(real x) { return x; }
+      = Check the arguments in the function that calls the @vjp function, so that the reverse pass never throws.
+  [1]
+
+With --O1, the C++ keeps the functions with @vjp and their pullbacks, and the
+model calls the functions
+  $ stanc --O1 good.stan --o=good_o1.hpp
+  $ grep -o "^[a-z_]*_vjp(" good_o1.hpp | sort | uniq -c
+     2 log_inv_logit_diff_vjp(
+     2 scale_vjp(
+     2 square_vjp(
+     2 std_normal_lcdf_core_vjp(
+  $ grep -o "\(std_normal_lcdf_core\|my_log_inv_logit_diff\|scale\|my_square\)([a-zA-Z0-9, ]*pstream__)" good_o1.hpp | sort | uniq -c
+     2 my_log_inv_logit_diff(a, b, pstream__)
+     2 my_square(v, pstream__)
+     2 scale(A, 3, v, pstream__)
+     2 std_normal_lcdf_core(a, pstream__)

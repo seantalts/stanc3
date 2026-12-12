@@ -396,10 +396,10 @@ Errors in calls to helpers
   [1]
   $ stanc --stdlib helper_string_for_value.stanfunctions
   error: Argument 2 of "f" is not a "string" parameter.
-      ┌─ helper_string_for_value.stanfunctions:5:3
+      ┌─ helper_string_for_value.stanfunctions:5:10
     4 │  void g(real x) {
     5 │    f("a", "b");
-      │    ^^^^^^^^^^^^ Argument 2 of "f" is not a "string" parameter.
+      │           ^^^ Argument 2 of "f" is not a "string" parameter.
     6 │  }
   [1]
   $ stanc --stdlib helper_arity.stanfunctions
@@ -456,3 +456,26 @@ can be a parameter type
     2 │    print(x);
       = Expected a type but found identifier "strin".
   [1]
+
+The optimizer does not merge or move stanli_idx(), any_empty() or
+include_summand(...), even when it unrolls the loop
+  $ stanc --stdlib --Oexperimental --debug-optimized-mir-pretty intrinsics_optimized.stanfunctions | grep -o "lcm[0-9]*__ = [a-z_]*(\|stanli_idx()\|any_empty()\|include_summand(y)" | sort | uniq -c
+     5 any_empty()
+     3 include_summand(y)
+     6 stanli_idx()
+
+and it does not inline a function that calls one of them
+  $ stanc --stdlib --O1 --debug-optimized-mir-pretty intrinsics_inline.stan | sed -n '/^log_prob/,/^ *} }/p'
+  log_prob {
+    real y = (FnReadParam(constrain Identity)(dims())(mem_pattern AoS))__();
+    {
+      real inline_plain_return3__;
+      {
+        inline_plain_return3__ = (promote(2, real, data) * y);
+      }
+      target += (inline_plain_return3__ + positional(y));
+    } }
+
+string is not a keyword, so a normal model can use it as a name
+  $ stanc string_name.stan
+  $ stanc --stdlib string_name.stan

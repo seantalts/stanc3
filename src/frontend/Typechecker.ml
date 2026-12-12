@@ -1831,7 +1831,7 @@ let check_skip loc = mk_typed_statement ~stmt:Skip ~flow_type:incomplete ~loc
 
 (** A call statement with string arguments, which must be a call to a --stdlib
     check helper *)
-let check_str_fn_app loc cf tenv id ps =
+let check_str_fn_app loc cf tenv id ps arg_locs =
   if not !stdlib_mode then
     Semantic_error.stdlib_error loc StringArgsRequireStdlib |> error;
   let {string_positions; arity; _} =
@@ -1854,7 +1854,8 @@ let check_str_fn_app loc cf tenv id ps =
               (StringArgExpected (id.name, i + 1))
             |> error
         | (PString _ | PStringParam _), false ->
-            Semantic_error.stdlib_error loc
+            let arg_loc = List.nth_opt arg_locs i |> Option.value ~default:loc in
+            Semantic_error.stdlib_error arg_loc
               (StringArgUnexpected (id.name, i + 1))
             |> error) in
   let value_args =
@@ -1870,7 +1871,7 @@ let check_str_fn_app loc cf tenv id ps =
               PExpr e
           | p -> p) in
       mk_typed_statement
-        ~stmt:(StrFunApp (fnk FnPlain, id, tps))
+        ~stmt:(StrFunApp (fnk FnPlain, id, tps, arg_locs))
         ~flow_type:incomplete ~loc
   | SignatureErrors (l, b) ->
       Semantic_error.illtyped_fn_app loc id.name (l, b)
@@ -2365,7 +2366,8 @@ and check_statement (cf : context_flags_record) (tenv : Env.t)
   let loc = s.smeta.loc in
   match s.stmt with
   | NRFunApp ((), id, es) -> (tenv, check_nr_fn_app loc cf tenv id es)
-  | StrFunApp ((), id, ps) -> (tenv, check_str_fn_app loc cf tenv id ps)
+  | StrFunApp ((), id, ps, arg_locs) ->
+      (tenv, check_str_fn_app loc cf tenv id ps arg_locs)
   | Assignment {assign_lhs; assign_op; assign_rhs} ->
       (tenv, check_assignment loc cf tenv assign_lhs assign_op assign_rhs)
   | TargetPE e -> (tenv, check_target_pe loc cf tenv e)
@@ -2492,7 +2494,8 @@ let rec user_calls_in_stmt acc (s : typed_statement) =
     Ast.fold_expression in_expr acc e.expr in
   let acc =
     match s.stmt with
-    | NRFunApp (UserDefined _, id, _) | StrFunApp (_, id, _) -> id.name :: acc
+    | NRFunApp (UserDefined _, id, _) | StrFunApp (_, id, _, _) ->
+        id.name :: acc
     | _ -> acc in
   Ast.fold_statement in_expr user_calls_in_stmt
     (fun acc l -> Ast.fold_lval_with in_expr acc l)
@@ -2528,6 +2531,10 @@ let verify_string_helpers_acyclic typed_fb =
               (List.filter (user_calls_in_stmt [] body) ~f:(fun n ->
                    String.Map.mem n !string_helpers))
         else acc) in
+  (* Helpers that are known to reach no cycle. The search never enters one of
+     them twice, so the check takes time linear in the size of the call
+     graph. *)
+  let acyclic = ref String.Set.empty in
   let rec visit path name =
     match List.find_index path ~f:(String.equal name) with
     | Some i ->
@@ -2535,10 +2542,12 @@ let verify_string_helpers_acyclic typed_fb =
           List.rev (name :: List.filteri path ~f:(fun j _ -> j <= i)) in
         let loc = (String.Map.find name !string_helpers).helper_loc in
         Semantic_error.stdlib_error loc (StringHelperRecursive cycle) |> error
+    | None when String.Set.mem name !acyclic -> ()
     | None ->
         List.iter
           (String.Map.find_opt name callees |> Option.value ~default:[])
-          ~f:(visit (name :: path)) in
+          ~f:(visit (name :: path));
+        acyclic := String.Set.add name !acyclic in
   String.Map.iter !string_helpers ~f:(fun ~key ~data:_ -> visit [] key)
 
 let is_identifier_string s =
@@ -2579,7 +2588,11 @@ let verify_vjp_annotations tenv typed_fb =
     go String.Set.empty [body] in
   let is_extern (a : Annotation.t) = a.name = "extern" && a.args = [] in
   let check_fundef
-      (returntype, _, arguments, annotations, (body : typed_statement)) =
+      ( returntype
+      , (funname : identifier)
+      , arguments
+      , annotations
+      , (body : typed_statement) ) =
     match
       List.filter annotations ~f:(fun (a : Annotation.t) -> a.name = "vjp")
     with
@@ -2595,6 +2608,14 @@ let verify_vjp_annotations tenv typed_fb =
           | [name] when is_identifier_string name -> name
           | [arg] -> err (NotIdentifier arg)
           | args -> err (Arity (List.length args)) in
+        (* [vjp_fn] replaces the whole reverse pass of the function, so a
+           function that also adds to the target or draws random numbers cannot
+           have one. [_lpdf] and [_lpmf] functions only return a value, so they
+           are allowed. *)
+        (match Fun_kind.suffix_from_name funname.name with
+        | (FnTarget | FnJacobian | FnRng) as suffix ->
+            err (OnSuffix (funname.name, suffix))
+        | FnPlain | FnDist _ -> ());
         let rt =
           match returntype with
           | UnsizedType.Void -> err OnVoid

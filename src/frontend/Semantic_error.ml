@@ -1147,6 +1147,7 @@ module VjpError = struct
     | Duplicate of Location_span.t
     | OnVoid
     | OnDeclaration
+    | OnSuffix of string * Fun_kind.suffix
     | NonDifferentiableReturn of UnsizedType.t
     | NoDifferentiableArgs
     | FnNotFound of string
@@ -1177,6 +1178,19 @@ module VjpError = struct
         make_error
           "%a must be on the function definition, not on a forward declaration."
           quoted "@vjp"
+    | OnSuffix (name, suffix) ->
+        let reason =
+          match suffix with
+          | Fun_kind.FnTarget ->
+              "it can change the target with \"target +=\", and that \
+               contribution to the gradient would be lost"
+          | FnJacobian ->
+              "it can change the target with \"jacobian +=\", and that \
+               contribution to the gradient would be lost"
+          | FnRng -> "it draws random numbers, which have no gradient"
+          | _ -> "it is not a plain function" in
+        make_error "%a cannot be used on %a, because %s." quoted "@vjp" quoted
+          name reason
     | NonDifferentiableReturn ut ->
         make_error
           "%a requires a function that returns a differentiable type, but this \

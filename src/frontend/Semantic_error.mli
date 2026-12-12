@@ -34,6 +34,7 @@ module VjpError : sig
     | Duplicate of Location_span.t
     | OnVoid
     | OnDeclaration
+    | OnSuffix of string * Fun_kind.suffix
     | NonDifferentiableReturn of UnsizedType.t
     | NoDifferentiableArgs
     | FnNotFound of string

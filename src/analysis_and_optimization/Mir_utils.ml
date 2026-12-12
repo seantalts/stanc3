@@ -26,6 +26,15 @@ let can_side_effect_top_expr (e : Expr.Typed.t) =
       Internal_fun.can_side_effect internal_fn
   | _ -> false
 
+(* The --stdlib intrinsics [stanli_idx()], [any_empty()] and
+   [include_summand(...)] mean something different at each call site, and stanli
+   finds them by where they are. The optimizer must not merge them or move them
+   to another place. A user function with one of these names is [UserDefined],
+   so models compiled without --stdlib are not affected. *)
+let is_position_dependent_intrinsic = function
+  | "stanli_idx" | "any_empty" | "include_summand" -> true
+  | _ -> false
+
 let cannot_duplicate_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
   let pred e =
     can_side_effect_top_expr e
@@ -33,6 +42,7 @@ let cannot_duplicate_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
       | FunApp ((UserDefined (_, FnRng) | StanLib (_, (FnRng | FnTarget))), _)
         ->
           true
+      | FunApp (StanLib (name, _), _) -> is_position_dependent_intrinsic name
       | _ -> false)
     || (preserve_stability && UnsizedType.is_autodiffable e.meta.type_) in
   expr_any pred e
