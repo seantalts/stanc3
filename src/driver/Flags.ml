@@ -3,6 +3,7 @@ open Std
 type t =
   { optimization_level: Analysis_and_optimization.Optimize.optimization_level
   ; allow_undefined: bool
+  ; stdlib_mode: bool
   ; functions_only: bool
   ; standalone_functions: bool
   ; use_opencl: bool
@@ -44,6 +45,7 @@ let get_optimization_settings
 let default =
   { optimization_level= Analysis_and_optimization.Optimize.O0
   ; allow_undefined= false
+  ; stdlib_mode= false
   ; functions_only= false
   ; standalone_functions= false
   ; use_opencl= false

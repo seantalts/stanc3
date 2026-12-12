@@ -1,0 +1,3 @@
+real fixed6(real x) {
+  return x;
+}

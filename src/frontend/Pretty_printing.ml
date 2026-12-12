@@ -326,6 +326,7 @@ let pp_truncation ppf = function
 let pp_printable ppf = function
   | PString s -> string ppf s
   | PExpr e -> pp_expression ppf e
+  | PStringParam id -> pp_identifier ppf id
 
 let pp_list_of_printables ppf l = (hovbox @@ list ~sep:comma pp_printable) ppf l
 
@@ -449,6 +450,8 @@ and pp_statement ppf ({stmt= s_content; smeta= {loc}} as ss : untyped_statement)
         pp_expression e
   | NRFunApp (_, id, es) ->
       pf ppf "%a(@,%a);@]" pp_start_funapp id pp_list_of_expression (es, loc)
+  | StrFunApp (_, id, ps, _) ->
+      pf ppf "%a(@,%a);@]" pp_start_funapp id pp_list_of_printables ps
   | TargetPE e -> pf ppf "target += %a;" pp_expression e
   | JacobianPE e -> pf ppf "jacobian += %a;" pp_expression e
   | Tilde {arg= e; distribution= id; args= es; truncation= t; kind= _} ->
@@ -491,13 +494,21 @@ and pp_statement ppf ({stmt= s_content; smeta= {loc}} as ss : untyped_statement)
         pp_transformed_type (pst, trans)
         (pp_list_of pp_var (fun v -> v.identifier.id_loc))
         (variables, loc)
-  | FunDef {returntype= rt; funname= id; arguments= args; body= b; annotations}
-    ->
+  | FunDef
+      { returntype= rt
+      ; funname= id
+      ; arguments
+      ; string_params
+      ; body= b
+      ; annotations } ->
+      let args = Ast.fun_params arguments string_params in
       let pp_args ppf =
-        let loc_of (_, _, id) = id.id_loc in
-        let pp_arg ppf (at, ut, id) =
-          pf ppf "%a%a %a" pp_autodifftype at pp_unsizedtype ut pp_identifier id
-        in
+        let loc_of = function `Arg (_, _, id) | `Str id -> id.id_loc in
+        let pp_arg ppf = function
+          | `Arg (at, ut, id) ->
+              pf ppf "%a%a %a" pp_autodifftype at pp_unsizedtype ut
+                pp_identifier id
+          | `Str id -> pf ppf "string %a" pp_identifier id in
         (pp_list_of pp_arg loc_of) ppf
           (args, {loc with end_loc= b.smeta.loc.begin_loc}) in
       let pp_body ppf =

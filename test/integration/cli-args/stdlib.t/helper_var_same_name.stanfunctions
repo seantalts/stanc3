@@ -1,0 +1,9 @@
+void check(string fn, real x) {
+  if (x < 0) reject(fn, " is negative");
+}
+real g(real x) {
+  // a variable can have the name of a helper, as with other functions
+  real check = x;
+  check("g", check);
+  return check;
+}

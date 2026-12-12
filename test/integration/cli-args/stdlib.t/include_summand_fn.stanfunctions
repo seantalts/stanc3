@@ -1,0 +1,6 @@
+real g(real x) {
+  return x;
+}
+int f(real a) {
+  return include_summand(a, g);
+}

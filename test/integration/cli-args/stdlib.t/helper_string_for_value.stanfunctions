@@ -1,0 +1,6 @@
+void f(string fn, real x) {
+  reject(fn);
+}
+void g(real x) {
+  f("a", "b");
+}

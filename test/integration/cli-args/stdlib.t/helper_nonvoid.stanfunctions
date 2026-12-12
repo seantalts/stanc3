@@ -1,0 +1,3 @@
+real f(string fn, real x) {
+  return x;
+}

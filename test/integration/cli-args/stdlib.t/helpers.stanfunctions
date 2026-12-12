@@ -1,0 +1,33 @@
+void check_positive(string fn, string arg, real x) {
+  if (!(x > 0.0)) {
+    if (stanli_idx() > 0)
+      reject(fn, ": ", arg, "[", stanli_idx(), "] is ", x, ", but must be positive!");
+    reject(fn, ": ", arg, " is ", x, ", but must be positive!");
+  }
+}
+void check_square(string fn, string arg, matrix m) {
+  if (rows(m) != cols(m))
+    fatal_error(fn, ": Expecting a square matrix; rows of ", arg, " (", rows(m),
+                ") and columns of ", arg, " (", cols(m), ") must match in size");
+}
+void check_cholesky(string fn, string arg, matrix L) {
+  check_square(fn, arg, L);
+  for (i in 1:rows(L)) {
+    real d = L[i, i];
+    if (!(d > 0)) {
+      print(fn, ": ", arg, " has diagonal ", d);
+      reject(fn, ": ", arg, "[", i, "] is ", d, ", but must be positive!");
+    }
+  }
+}
+real normal_lpdf(real y, real mu, real sigma) {
+  check_positive("normal_lpdf", "Scale parameter", sigma);
+  return -0.5 * square((y - mu) / sigma) - log(sigma);
+}
+real wishart_cholesky_lpdf(matrix L_W, real nu, matrix L_S) {
+  check_cholesky("wishart_cholesky_lpdf", "Cholesky random variable", L_W);
+  // a non-trivial argument is bound to a temporary
+  check_cholesky("wishart_cholesky_lpdf", "Cholesky scale matrix", L_S * 2);
+  check_positive("wishart_cholesky_lpdf", "Degrees of freedom", nu - rows(L_W));
+  return 0;
+}

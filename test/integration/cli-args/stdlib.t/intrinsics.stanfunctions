@@ -1,0 +1,9 @@
+real intrinsics(real y, vector v, matrix m, array[] int n) {
+  real lp = 0;
+  if (any_empty()) return 0;
+  if (include_summand()) lp += 1;
+  if (include_summand(y, v, m, n)) lp += fixed6(y);
+  if (stanli_idx() > 0) lp += 1;
+  vector[rows(m)] d = ldlt_d(m);
+  return lp + sum(d) + fixed6(1);
+}

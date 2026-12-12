@@ -248,8 +248,141 @@ let trans_printables mloc (ps : Ast.typed_expression Ast.printable list) =
             meta=
               Expr.Typed.Meta.create ~type_:UReal ~loc:mloc ~adlevel:DataOnly ()
           }
-      | Ast.PExpr e -> trans_expr e)
+      | Ast.PExpr e -> trans_expr e
+      | Ast.PStringParam {name; _} ->
+          Common.ICE.internal_error
+            ("String parameter " ^ name ^ " was not replaced during inlining")
+          [@coverage off])
     ps
+
+(* -- Inlining of --stdlib check helpers ------------------------------------ *)
+
+(* A void function with [string] parameters is never lowered on its own: each
+   call is inlined, with the [string] parameters replaced by the literals that
+   the call passes. So no [string] type reaches the MIR. *)
+
+type string_helper =
+  { params:
+      [ `Arg of UnsizedType.autodifftype * UnsizedType.t * Ast.identifier
+      | `Str of Ast.identifier ]
+      list
+  ; body: Ast.typed_statement }
+
+(* The string helpers of the program, set by [trans_prog] *)
+let string_helpers : string_helper String.Map.t ref = ref String.Map.empty
+
+(* How deeply inlined calls are nested. The typechecker rejects recursive
+   helpers, so this is only a guard. *)
+let inline_depth = ref 0
+
+type subst_entry =
+  | Rename of Ast.identifier  (** a local variable of the helper *)
+  | Replace of Ast.typed_expression  (** a parameter of the helper *)
+
+type subst =
+  { values: subst_entry String.Map.t
+  ; strings: string String.Map.t  (** [string] parameter -> quoted literal *) }
+
+let quote s = "\"" ^ s ^ "\""
+
+(** Join adjacent string literals, so that ["normal_lpdf", ": ", "Scale"]
+    becomes ["normal_lpdf: Scale"] *)
+let rec merge_string_literals = function
+  | Ast.PString a :: Ast.PString b :: rest ->
+      merge_string_literals (Ast.PString (quote (unquote a ^ unquote b)) :: rest)
+  | p :: rest -> p :: merge_string_literals rest
+  | [] -> []
+
+let rec subst_expr values (e : Ast.typed_expression) =
+  match e.expr with
+  | Variable id when not (UnsizedType.is_fun_type e.emeta.type_) -> (
+      match String.Map.find_opt id.name values with
+      | Some (Rename id') -> {e with expr= Variable id'}
+      | Some (Replace e') -> e'
+      | None -> e)
+  | _ -> {e with expr= Ast.map_expression (subst_expr values) e.expr}
+
+let rec subst_lval values (lv : Ast.typed_lval) =
+  let lval =
+    match lv.lval with
+    | Ast.LVariable id -> (
+        match String.Map.find_opt id.name values with
+        | Some (Rename id') -> Ast.LVariable id'
+        | _ -> LVariable id)
+    | LIndexed (l, idcs) ->
+        LIndexed
+          ( subst_lval values l
+          , List.map ~f:(Ast.map_index (subst_expr values)) idcs )
+    | LTupleProjection (l, i) -> LTupleProjection (subst_lval values l, i) in
+  {lv with lval}
+
+(** Give a local variable of an inlined helper a fresh name *)
+let rename_local env (id : Ast.identifier) =
+  let id' =
+    {id with name= Common.Gensym.next ~prefix:(id.name ^ "_inline") ()} in
+  ( id'
+  , {env with values= String.Map.add env.values ~key:id.name ~data:(Rename id')}
+  )
+
+(** Substitute into the body of an inlined helper. Returns the environment for
+    the statements that follow, which includes the variables that [s] declares.
+*)
+let rec subst_stmt env (s : Ast.typed_statement) =
+  let sub_e = subst_expr env.values in
+  let printables =
+    List.map ~f:(function
+      | Ast.PExpr e -> Ast.PExpr (sub_e e)
+      | PString lit -> PString lit
+      | PStringParam id -> PString (String.Map.find id.name env.strings)) in
+  let stmt (stmt : _ Ast.statement) = {s with stmt} in
+  match s.stmt with
+  | Print ps -> (env, stmt (Print (merge_string_literals (printables ps))))
+  | Reject ps -> (env, stmt (Reject (merge_string_literals (printables ps))))
+  | FatalError ps ->
+      (env, stmt (FatalError (merge_string_literals (printables ps))))
+  | StrFunApp (kind, id, ps, locs) ->
+      (env, stmt (StrFunApp (kind, id, printables ps, locs)))
+  | VarDecl ({decl_type; transformation; variables; _} as decl) ->
+      let decl_type = SizedType.map sub_e decl_type in
+      let transformation = Transformation.map sub_e transformation in
+      let env, variables =
+        List.fold_left_map variables ~init:env
+          ~f:(fun env Ast.{identifier; initial_value} ->
+            let initial_value =
+              Option.map ~f:(subst_expr env.values) initial_value in
+            let identifier, env = rename_local env identifier in
+            (env, Ast.{identifier; initial_value})) in
+      (env, stmt (VarDecl {decl with decl_type; transformation; variables}))
+  | For {loop_variable; lower_bound; upper_bound; loop_body} ->
+      let lower_bound = sub_e lower_bound and upper_bound = sub_e upper_bound in
+      let loop_variable, body_env = rename_local env loop_variable in
+      let loop_body = snd (subst_stmt body_env loop_body) in
+      (env, stmt (For {loop_variable; lower_bound; upper_bound; loop_body}))
+  | ForEach (loop_variable, iteratee, body) ->
+      let iteratee = sub_e iteratee in
+      let loop_variable, body_env = rename_local env loop_variable in
+      ( env
+      , stmt (ForEach (loop_variable, iteratee, snd (subst_stmt body_env body)))
+      )
+  | Block stmts -> (env, stmt (Block (subst_stmts env stmts)))
+  | Profile (name, stmts) -> (env, stmt (Profile (name, subst_stmts env stmts)))
+  | _ ->
+      ( env
+      , stmt
+          (Ast.map_statement sub_e
+             (fun s -> snd (subst_stmt env s))
+             (subst_lval env.values) s.stmt) )
+
+and subst_stmts env stmts =
+  snd (List.fold_left_map stmts ~init:env ~f:subst_stmt)
+
+(** An argument that can replace its parameter in the inlined body without
+    changing what the body computes *)
+let rec is_trivial_arg (e : Ast.typed_expression) =
+  match e.expr with
+  | Variable _ | IntNumeral _ | RealNumeral _ | ImagNumeral _ -> true
+  | Promotion (e, _) | Paren e -> is_trivial_arg e
+  | _ -> false
 
 (** These types signal the context for a declaration during statement
     translation. They are only interpreted by trans_decl.*)
@@ -638,6 +771,8 @@ let rec trans_stmt ud_dists (declc : decl_context) (ts : Ast.typed_statement) =
       trans_single_assignment smeta lhs assign_rhs assign_op
   | Ast.NRFunApp (fn_kind, {name; _}, args) ->
       NRFunApp (trans_fn_kind fn_kind name, trans_exprs args) |> swrap
+  | Ast.StrFunApp (_, id, ps, _) ->
+      inline_string_helper ud_dists declc smeta id ps
   | Ast.TargetPE e -> TargetPE (trans_expr e) |> swrap
   | Ast.JacobianPE e -> JacobianPE (trans_expr e) |> swrap
   | Ast.Tilde {arg; distribution; args; truncation; kind} ->
@@ -750,6 +885,71 @@ let rec trans_stmt ud_dists (declc : decl_context) (ts : Ast.typed_statement) =
   | Ast.Continue -> Continue |> swrap
   | Ast.Skip -> Skip |> swrap
 
+(** Inline a call to a --stdlib check helper. Arguments that are not trivial are
+    bound to temporaries first, in order, so each is evaluated once. *)
+and inline_string_helper ud_dists declc smeta (id : Ast.identifier) ps =
+  let {params; body} =
+    match String.Map.find_opt id.name !string_helpers with
+    | Some helper -> helper
+    | None ->
+        Common.ICE.internal_error
+          ("No string helper named " ^ id.name) [@coverage off] in
+  if !inline_depth > String.Map.cardinal !string_helpers then
+    Common.ICE.internal_error
+      ("Recursive inlining of string helper " ^ id.name) [@coverage off];
+  let bind (env, temps) param arg =
+    match (param, arg) with
+    | `Str (sid : Ast.identifier), Ast.PString lit ->
+        ( {env with strings= String.Map.add env.strings ~key:sid.name ~data:lit}
+        , temps )
+    | `Arg (_, _, (fid : Ast.identifier)), Ast.PExpr e when is_trivial_arg e ->
+        ( { env with
+            values= String.Map.add env.values ~key:fid.name ~data:(Replace e) }
+        , temps )
+    | `Arg (_, ut, (fid : Ast.identifier)), Ast.PExpr (e : Ast.typed_expression)
+      ->
+        let temp = Common.Gensym.next ~prefix:(id.name ^ "_" ^ fid.name) () in
+        let decl =
+          Stmt.
+            { pattern=
+                Decl
+                  { decl_adtype= e.emeta.ad_level
+                  ; decl_id= temp
+                  ; decl_type= Unsized ut
+                  ; initialize= Uninit
+                  ; decl_annotations= [] }
+            ; meta= smeta } in
+        let assign =
+          Stmt.
+            { pattern= Assignment (Stmt.Helpers.lvariable temp, ut, trans_expr e)
+            ; meta= smeta } in
+        let var =
+          Ast.{e with expr= Variable {name= temp; id_loc= e.emeta.loc}} in
+        ( { env with
+            values= String.Map.add env.values ~key:fid.name ~data:(Replace var)
+          }
+        , temps @ [decl; assign] )
+    | _ ->
+        Common.ICE.internal_error
+          ("Arguments do not match the parameters of string helper " ^ id.name)
+        [@coverage off] in
+  let env, temps =
+    List.fold_left2 params ps
+      ~init:({values= String.Map.empty; strings= String.Map.empty}, [])
+      ~f:bind in
+  let body = snd (subst_stmt env body) in
+  incr inline_depth;
+  let body =
+    Fun.protect
+      ~finally:(fun () -> decr inline_depth)
+      (fun () ->
+        trans_stmt ud_dists {declc with transform_action= IgnoreTransform} body)
+  in
+  let body =
+    match body with [{Stmt.pattern= Block stmts; _}] -> stmts | stmts -> stmts
+  in
+  [Stmt.{pattern= Block (temps @ body); meta= smeta}]
+
 and trans_packed_assign loc trans_stmt lvals rhs assign_op =
   (* TODO tuple-unpacking: could be more efficient in case where rhs is a tuple
      expr and names don't overlap *)
@@ -831,7 +1031,7 @@ and trans_single_assignment smeta assign_lhs assign_rhs assign_op =
 
 let trans_fun_def ud_dists (ts : Ast.typed_statement) =
   match ts.stmt with
-  | Ast.FunDef {returntype; funname; arguments; annotations; body} ->
+  | Ast.FunDef {returntype; funname; arguments; annotations; body; _} ->
       [ Program.
           { fdrt= returntype
           ; fdname= funname.name
@@ -931,6 +1131,24 @@ let trans_prog filename (p : Ast.typed_program) : Program.Typed.t =
         [(funname.name, type_)]
     | _ -> [] in
   let ud_dists = map grab_fundef_names_and_types functionblock in
+  let is_string_helper (s : Ast.typed_statement) =
+    match s.stmt with
+    | Ast.FunDef {string_params= _ :: _; _} -> true
+    | _ -> false in
+  let helpers, functionblock =
+    match functionblock with
+    | None -> ([], None)
+    | Some ({stmts; _} as fb) ->
+        let helpers, others = List.partition ~f:is_string_helper stmts in
+        (helpers, Some {fb with stmts= others}) in
+  string_helpers :=
+    List.fold_left helpers ~init:String.Map.empty ~f:(fun acc s ->
+        match s.Ast.stmt with
+        | Ast.FunDef {funname; arguments; string_params; body; _} ->
+            String.Map.add acc ~key:funname.name
+              ~data:{params= Ast.fun_params arguments string_params; body}
+        | _ -> acc);
+  inline_depth := 0;
   let trans_stmt = trans_stmt ud_dists in
   let get_name_size (s : Ast.typed_statement) =
     match s.Ast.stmt with

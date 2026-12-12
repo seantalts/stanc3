@@ -3,6 +3,50 @@ open Middle
 
 type t
 
+(** Errors specific to [--stdlib] mode *)
+module StdlibError : sig
+  type t =
+    | StringParamsRequireStdlib
+    | StringArgsRequireStdlib
+    | StringHelperNotVoid of string
+    | StringHelperNotPlain of string
+    | StringHelperDeclaration of string
+    | StringHelperOverloaded of string * Location_span.t option
+    | StringHelperRecursive of string list
+    | StringHelperReturn
+    | StringHelperCalledWithoutStrings of string
+    | StringHelperAsValue of string
+    | StringArgsToNonHelper of string
+    | StringArgCount of string * int * int
+    | StringArgExpected of string * int
+    | StringArgUnexpected of string * int
+    | StringParamMisuse of string
+    | IncludeSummandArgs of int
+    | IncludeSummandArgType of UnsizedType.t
+    | IntrinsicRedefined of string
+end
+
+(** Errors in a [@vjp(vjp_fn)] function annotation *)
+module VjpError : sig
+  type t =
+    | Arity of int
+    | NotIdentifier of string
+    | Duplicate of Location_span.t
+    | OnVoid
+    | OnDeclaration
+    | OnSuffix of string * Fun_kind.suffix
+    | NonDifferentiableReturn of UnsizedType.t
+    | NoDifferentiableArgs
+    | FnNotFound of string
+    | FnNotUserDefined of string
+    | FnSignature of string * UnsizedType.t list * UnsizedType.t
+    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
+    | FnSuffix of string
+    | FnHasVjp of string
+    | FnNoBody of string
+    | FnRejects of string * Location_span.t
+end
+
 val to_grace :
   ?printed_filename:string -> ?code:string -> t -> 'a Grace.Diagnostic.t
 
@@ -240,3 +284,5 @@ val prob_density_non_real_variate : Location_span.t -> UnsizedType.t option -> t
 val prob_mass_non_int_variate : Location_span.t -> UnsizedType.t option -> t
 val duplicate_arg_names : Location_span.t -> Ast.identifier -> t
 val incompatible_return_types : Location_span.t -> Ast.incomplete -> t
+val stdlib_error : Location_span.t -> StdlibError.t -> t
+val vjp_error : Location_span.t -> VjpError.t -> t

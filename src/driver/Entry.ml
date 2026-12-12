@@ -67,7 +67,7 @@ let stan2mir
     output (DebugOutput (fmt_sexp (Ast.sexp_of_untyped_program ast)));
   let* typed_ast, type_warnings =
     Typechecker.check_program ~allow_undefined_functions:flags.allow_undefined
-      ast
+      ~stdlib_mode:flags.stdlib_mode ast
     |> Result.map_error ~f:(fun e -> Errors.Semantic_error e) in
   if flags.debug_settings.print_typed_ast then
     output (DebugOutput (fmt_sexp (Ast.sexp_of_typed_program typed_ast)));

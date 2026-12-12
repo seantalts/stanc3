@@ -1,0 +1,3 @@
+vector f(vector v) {
+  return ldlt_d(v);
+}

@@ -1,0 +1,6 @@
+real g(real x) {
+  return x;
+}
+real h(real x) {
+  return g("a");
+}

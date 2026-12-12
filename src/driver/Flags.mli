@@ -5,6 +5,10 @@ type t =
     (* flags affecting code generation *)
     optimization_level: Analysis_and_optimization.Optimize.optimization_level
   ; allow_undefined: bool
+  ; stdlib_mode: bool
+        (** compile the Stan standard library ([--stdlib]): allows defining
+            functions with Stan Math names, the typed stdlib intrinsics, and
+            [string] parameters on [void] check helpers *)
   ; functions_only: bool
   ; standalone_functions: bool
   ; use_opencl: bool

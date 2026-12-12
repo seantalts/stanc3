@@ -36,6 +36,65 @@ let needs_higher_order_autodiff fn =
 (* model name - don't love this here *)
 let model_name = ref ""
 
+(* --stdlib mode. [check_program] sets this on every call. *)
+let stdlib_mode = ref false
+
+(** A [--stdlib] check helper: a void function with [string] parameters.
+    [string_positions] are the 0-based positions of the [string] parameters and
+    [arity] counts all parameters. *)
+type string_helper =
+  {string_positions: int list; arity: int; helper_loc: Location_span.t}
+
+(* The string helpers of the program being checked. [check_program] resets this
+   on every call. *)
+let string_helpers : string_helper String.Map.t ref = ref String.Map.empty
+
+(* The typed stdlib intrinsics that [--stdlib] adds, besides the polymorphic
+   [include_summand]. *)
+let include_summand = "include_summand"
+
+let stdlib_intrinsics =
+  UnsizedType.
+    [ ("any_empty", [], UInt); ("stanli_idx", [], UInt)
+    ; ("fixed6", [(AutoDiffable, UReal)], UReal)
+    ; ("ldlt_d", [(AutoDiffable, UMatrix)], UVector) ]
+
+let is_stdlib_intrinsic name =
+  !stdlib_mode
+  && (String.equal name include_summand
+     || List.exists stdlib_intrinsics ~f:(fun (n, _, _) -> String.equal n name)
+     )
+
+let add_stdlib_intrinsics tenv =
+  (* [include_summand] is typechecked by [check_include_summand]; its entry here
+     only makes the name known *)
+  List.fold_left ((include_summand, [], UnsizedType.UInt) :: stdlib_intrinsics)
+    ~init:tenv ~f:(fun tenv (name, args, rt) ->
+      Env.add tenv name (UFun (args, ReturnType rt, FnPlain, AoS)) `StanMath)
+
+(** Overload resolution. In --stdlib mode, the user-defined signatures come
+    first: if one of them accepts the arguments, the call goes to it, even when
+    a Stan Math signature would need fewer promotions. Otherwise all signatures
+    are considered as usual. *)
+let matching_function tenv name args =
+  let all () = SignatureMismatch.matching_function tenv name args in
+  if not !stdlib_mode then all ()
+  else
+    let key = Utils.stdlib_distribution_name name in
+    let user_defined =
+      List.filter (Env.find tenv key) ~f:(function
+        | Env.{kind= `UserDefined _ | `UserDeclared _; _} -> true
+        | _ -> false) in
+    if List.is_empty user_defined then all ()
+    else
+      match
+        SignatureMismatch.matching_function
+          (Env.set_raw tenv key user_defined)
+          name args
+      with
+      | UniqueMatch _ as m -> m
+      | _ -> all ()
+
 type function_indicator =
   | NotInFunction
   | NonReturning of Fun_kind.suffix
@@ -47,7 +106,9 @@ type context_flags_record =
   { current_block: Env.originblock
   ; in_toplevel_decl: bool
   ; containing_function: function_indicator
-  ; loop_depth: int }
+  ; loop_depth: int
+  ; string_params: Location_span.t String.Map.t
+        (** the [string] parameters of the enclosing --stdlib check helper *) }
 
 let in_rng_function cf =
   match cf.containing_function with
@@ -73,7 +134,8 @@ let context block =
   { current_block= block
   ; in_toplevel_decl= false
   ; containing_function= NotInFunction
-  ; loop_depth= 0 }
+  ; loop_depth= 0
+  ; string_params= String.Map.empty }
 
 let rec calculate_autodifftype cf origin ut =
   let ut, _ = UnsizedType.unwind_array_type ut in
@@ -138,6 +200,8 @@ let verify_name_fresh_udf loc tenv name =
        typechecking *)
     Stan_math_signatures.is_special_function_name name
   then Semantic_error.ident_is_stanmath_name loc name |> error
+  else if is_stdlib_intrinsic name then
+    Semantic_error.stdlib_error loc (IntrinsicRedefined name) |> error
   else if Utils.is_unnormalized_distribution name then
     Semantic_error.udf_is_unnormalized_fn loc name |> error
   else
@@ -157,6 +221,12 @@ let verify_name_fresh_udf loc tenv name =
 let verify_name_fresh tenv id ~is_udf =
   if is_udf then verify_name_fresh_udf id.id_loc tenv id.name
   else verify_name_fresh_var id.id_loc tenv id.name
+
+(** A local variable cannot reuse the name of a [string] parameter *)
+let verify_not_string_param cf id =
+  match String.Map.find_opt id.name cf.string_params with
+  | Some prev -> Semantic_error.ident_in_use id.id_loc id.name prev |> error
+  | None -> ()
 
 (* -- Expressions ------------------------------------------------- *)
 let check_ternary_if loc pe te fe =
@@ -268,6 +338,8 @@ let verify_unnormalized cf loc id =
 
 let check_id cf tenv id =
   let loc = id.id_loc in
+  if String.Map.mem id.name cf.string_params then
+    Semantic_error.stdlib_error loc (StringParamMisuse id.name) |> error;
   let value =
     match
       Env.find tenv (Utils.stdlib_distribution_name id.name)
@@ -279,6 +351,11 @@ let check_id cf tenv id =
           (Env.nearest_ident tenv id.name)
         |> error in
   verify_unnormalized cf loc id;
+  (match value with
+  | {kind= `UserDefined _ | `UserDeclared _; _}
+    when String.Map.mem id.name !string_helpers ->
+      Semantic_error.stdlib_error loc (StringHelperAsValue id.name) |> error
+  | _ -> ());
   match value with
   | {kind= `StanMath; _} ->
       ( calculate_autodifftype cf MathLibrary UMathLibraryFunction
@@ -561,9 +638,7 @@ let check_normal_fn ~is_cond_dist loc tenv id es =
       (* NB: At present, [SignatureMismatch.matching_function] cannot handle
          overloaded function types. This is not needed until UDFs can be
          higher-order, as it is special cased for variadic functions *)
-      match
-        SignatureMismatch.matching_function tenv id.name (get_arg_types es)
-      with
+      match matching_function tenv id.name (get_arg_types es) with
       | UniqueMatch (Void, _, _, prev) ->
           Semantic_error.returning_fn_expected_nonreturning_found loc id.name
             prev
@@ -785,7 +860,23 @@ let rec check_fn ~is_cond_dist loc cf tenv id (tes : Ast.typed_expression list)
     check_reduce_sum ~is_cond_dist loc cf tenv id tes
   else if Stan_math_signatures.is_embedded_laplace_fn id.name then
     check_laplace_fn ~is_cond_dist loc cf tenv id tes
+  else if !stdlib_mode && String.equal id.name include_summand then
+    check_include_summand ~is_cond_dist loc id tes
   else check_normal_fn ~is_cond_dist loc tenv id tes
+
+(** [include_summand(...)] takes 0 to 4 arguments of any non-function type and
+    returns an int *)
+and check_include_summand ~is_cond_dist loc id tes =
+  let n = List.length tes in
+  if n > 4 then Semantic_error.stdlib_error loc (IncludeSummandArgs n) |> error;
+  List.iter tes ~f:(fun e ->
+      match e.emeta.type_ with
+      | UFun _ | UMathLibraryFunction ->
+          Semantic_error.stdlib_error e.emeta.loc
+            (IncludeSummandArgType e.emeta.type_)
+          |> error
+      | _ -> ());
+  mk_fun_app ~is_cond_dist ~loc (StanLib FnPlain) id tes ~type_:UInt
 
 (** Reduce sum is a special case, even compared to the other variadic functions,
     because it is polymorphic in the type of the first argument. The first,
@@ -1188,9 +1279,7 @@ let check_nrfn loc tenv id es =
         (Env.nearest_ident tenv id.name)
       |> error
   | _ (* a function *) -> (
-      match
-        SignatureMismatch.matching_function tenv id.name (get_arg_types es)
-      with
+      match matching_function tenv id.name (get_arg_types es) with
       | UniqueMatch (Void, fnk, promotions, _) ->
           mk_typed_statement
             ~stmt:
@@ -1215,6 +1304,9 @@ let check_nrfn loc tenv id es =
           |> error)
 
 let check_nr_fn_app loc cf tenv id es =
+  if String.Map.mem id.name !string_helpers then
+    Semantic_error.stdlib_error loc (StringHelperCalledWithoutStrings id.name)
+    |> error;
   let tes = List.map ~f:(check_expression cf tenv) es in
   verify_identifier id;
   verify_fn_target_plus_equals cf loc id;
@@ -1569,8 +1661,7 @@ let check_tilde_distribution loc cf tenv id arguments =
   let name = id.name in
   let argumenttypes = List.map ~f:arg_type arguments in
   let name_w_suffix_dist suffix =
-    ( SignatureMismatch.matching_function tenv (name ^ suffix) argumenttypes
-    , suffix ) in
+    (matching_function tenv (name ^ suffix) argumenttypes, suffix) in
   let distributions =
     List.map ~f:name_w_suffix_dist Utils.distribution_suffices in
   match
@@ -1617,9 +1708,7 @@ let is_cumulative_density_defined tenv id arguments =
   let name = id.name in
   let argumenttypes = List.map ~f:arg_type arguments in
   let valid_arg_types_for_suffix suffix =
-    match
-      SignatureMismatch.matching_function tenv (name ^ suffix) argumenttypes
-    with
+    match matching_function tenv (name ^ suffix) argumenttypes with
     | UniqueMatch (ReturnType UReal, _, _, _) -> true
     | _ -> false in
   valid_arg_types_for_suffix "_lcdf" && valid_arg_types_for_suffix "_lccdf"
@@ -1700,6 +1789,8 @@ let check_return loc cf tenv e =
       | _ -> Semantic_error.invalid_return loc expected actual |> error)
 
 let check_returnvoid loc cf =
+  if not (String.Map.is_empty cf.string_params) then
+    Semantic_error.stdlib_error loc StringHelperReturn |> error;
   match cf.containing_function with
   | NonReturning _ ->
       mk_typed_statement ~stmt:ReturnVoid ~flow_type:(complete (CReturn loc))
@@ -1708,6 +1799,12 @@ let check_returnvoid loc cf =
 
 let check_printable cf tenv = function
   | PString s -> PString s
+  | PStringParam id ->
+      (* the parser only creates these for the parameters in scope *)
+      if not (String.Map.mem id.name cf.string_params) then
+        Semantic_error.stdlib_error id.id_loc (StringParamMisuse id.name)
+        |> error;
+      PStringParam id
   (* Print/reject expressions cannot be of function type. *)
   | PExpr e -> (
       let te = check_expression cf tenv e in
@@ -1731,6 +1828,60 @@ let check_fatal_error loc cf tenv ps =
     ~loc
 
 let check_skip loc = mk_typed_statement ~stmt:Skip ~flow_type:incomplete ~loc
+
+(** A call statement with string arguments, which must be a call to a --stdlib
+    check helper *)
+let check_str_fn_app loc cf tenv id ps arg_locs =
+  if not !stdlib_mode then
+    Semantic_error.stdlib_error loc StringArgsRequireStdlib |> error;
+  let {string_positions; arity; _} =
+    match String.Map.find_opt id.name !string_helpers with
+    | Some h -> h
+    | None ->
+        Semantic_error.stdlib_error loc (StringArgsToNonHelper id.name) |> error
+  in
+  let n = List.length ps in
+  if n <> arity then
+    Semantic_error.stdlib_error loc (StringArgCount (id.name, arity, n))
+    |> error;
+  let tps =
+    List.mapi ps ~f:(fun i p ->
+        match (p, List.mem i ~set:string_positions) with
+        | (PString _ | PStringParam _), true -> check_printable cf tenv p
+        | PExpr e, false -> PExpr (check_expression cf tenv e)
+        | PExpr e, true ->
+            Semantic_error.stdlib_error e.emeta.loc
+              (StringArgExpected (id.name, i + 1))
+            |> error
+        | (PString _ | PStringParam _), false ->
+            let arg_loc = List.nth_opt arg_locs i |> Option.value ~default:loc in
+            Semantic_error.stdlib_error arg_loc
+              (StringArgUnexpected (id.name, i + 1))
+            |> error) in
+  let value_args =
+    List.filter_map tps ~f:(function PExpr e -> Some e | _ -> None) in
+  match matching_function tenv id.name (get_arg_types value_args) with
+  | UniqueMatch (Void, fnk, promotions, _) ->
+      let promoted = ref (Promotion.promote_list value_args promotions) in
+      let tps =
+        List.map tps ~f:(function
+          | PExpr _ ->
+              let e = List.hd_exn !promoted in
+              promoted := List.tl_exn !promoted;
+              PExpr e
+          | p -> p) in
+      mk_typed_statement
+        ~stmt:(StrFunApp (fnk FnPlain, id, tps, arg_locs))
+        ~flow_type:incomplete ~loc
+  | SignatureErrors (l, b) ->
+      Semantic_error.illtyped_fn_app loc id.name (l, b)
+        (List.map ~f:type_of_expr_typed value_args)
+        []
+      |> error
+  | UniqueMatch (ReturnType _, _, _, _) | AmbiguousMatch _ ->
+      Common.ICE.internal_error
+        ("String helper " ^ id.name ^ " is overloaded or returns a value")
+      [@coverage off]
 
 and list_until_escape xs =
   let rec aux accu = function
@@ -1844,6 +1995,7 @@ and check_foreach loc cf tenv loop_var foreach_e loop_body =
 
 and check_loop_body cf tenv loop_var loop_var_ty loop_body =
   verify_name_fresh tenv loop_var ~is_udf:false;
+  verify_not_string_param cf loop_var;
   (* Add to type environment as readonly. Check that function args and loop
      identifiers are not modified in function. (passed by const ref) *)
   let tenv =
@@ -1994,6 +2146,7 @@ and check_var_decl loc cf tenv sized_ty trans
       ~f:(fun tenv' ({identifier; initial_value} as var) ->
         verify_identifier identifier;
         verify_name_fresh tenv' identifier ~is_udf:false;
+        verify_not_string_param cf identifier;
         let tenv'' =
           Env.add tenv' identifier.name unsized_type
             (`Variable
@@ -2037,6 +2190,10 @@ and verify_unique_signature tenv loc id arg_tys rt =
   | ({type_= UFun (_, rt', _, _); _} as info) :: _ when rt <> rt' ->
       Semantic_error.fn_overload_rt_only loc id.name rt rt' (Env.location info)
       |> error
+  | {kind= `StanMath; _} :: _ when !stdlib_mode ->
+      (* the stdlib defines Stan Math functions; [add_function] removes the Stan
+         Math signature that this definition replaces *)
+      ()
   | {kind= `StanMath; _} :: _ ->
       Semantic_error.stan_math_fn_redefined loc id.name
         (UnsizedType.UFun (arg_tys, rt, Fun_kind.suffix_from_name id.name, AoS))
@@ -2115,6 +2272,18 @@ and verify_fundef_return_tys loc return_type (body : typed_statement) =
         error (Semantic_error.incompatible_return_types loc info)
 
 and add_function tenv id type_ defined =
+  (* In --stdlib mode, a user signature replaces a Stan Math signature with the
+     same argument types, so that calls are not ambiguous *)
+  let same_args = function
+    | UnsizedType.UFun (args, _, _, _), UnsizedType.UFun (args', _, _, _) ->
+        List.map ~f:snd args = List.map ~f:snd args'
+    | _ -> false in
+  let drop_replaced_stan_math defns =
+    if !stdlib_mode then
+      List.filter defns ~f:(function
+        | Env.{kind= `StanMath; type_= type'} -> not (same_args (type_, type'))
+        | _ -> true)
+    else defns in
   (* if we're providing a definition, we remove prior declarations to simplify
      the environment *)
   match defined with
@@ -2128,21 +2297,27 @@ and add_function tenv id type_ defined =
             | _ -> true)
           existing_defns in
       let new_fn = Env.{kind= `UserDefined id.id_loc; type_} in
-      Env.set_raw tenv id.name (new_fn :: defns)
+      Env.set_raw tenv id.name (new_fn :: drop_replaced_stan_math defns)
+  | _ when !stdlib_mode ->
+      Env.set_raw tenv id.name
+        (Env.{kind= defined; type_}
+        :: drop_replaced_stan_math (Env.find tenv id.name))
   | _ -> Env.add tenv id.name type_ defined
 
-and check_fundef loc cf tenv return_ty id args annotations body =
+and check_fundef loc cf tenv return_ty id args string_params annotations body =
   List.iter args ~f:(fun (_, _, id) -> verify_identifier id);
+  List.iter string_params ~f:(fun (_, id) -> verify_identifier id);
   verify_identifier id;
   let arg_types = List.map ~f:(fun (w, y, _) -> (w, y)) args in
   let arg_identifiers = List.map ~f:(fun (_, _, z) -> z) args in
   verify_fundef_dist_rt loc id return_ty;
   verify_pdf_fundef_first_arg_ty loc id arg_types;
   verify_pmf_fundef_first_arg_ty loc id arg_types;
+  let string_param_ids = List.map ~f:snd string_params in
   List.iter
     ~f:(fun id -> verify_name_fresh tenv id ~is_udf:false)
-    arg_identifiers;
-  verify_fundef_distinct_arg_ids arg_identifiers;
+    (arg_identifiers @ string_param_ids);
+  verify_fundef_distinct_arg_ids (arg_identifiers @ string_param_ids);
   (* We treat DataOnly arguments as if they are data and AutoDiffable arguments
      as if they are parameters, for the purposes of type checking. *)
   let arg_types_internal =
@@ -2166,7 +2341,10 @@ and check_fundef loc cf tenv return_ty id args annotations body =
   let context =
     let kind = Fun_kind.suffix_from_name id.name in
     { cf with
-      containing_function=
+      string_params=
+        String.Map.of_list
+          (List.map string_param_ids ~f:(fun id -> (id.name, id.id_loc)))
+    ; containing_function=
         UnsizedType.returntype_to_type_opt return_ty
         |> Option.value_map ~default:(NonReturning kind) ~f:(fun r ->
             Returning (kind, r)) } in
@@ -2177,6 +2355,7 @@ and check_fundef loc cf tenv return_ty id args annotations body =
       { returntype= return_ty
       ; funname= id
       ; arguments= args
+      ; string_params
       ; annotations
       ; body= checked_body } in
   (* NB: **not** tenv_body, so args don't leak out *)
@@ -2187,6 +2366,8 @@ and check_statement (cf : context_flags_record) (tenv : Env.t)
   let loc = s.smeta.loc in
   match s.stmt with
   | NRFunApp ((), id, es) -> (tenv, check_nr_fn_app loc cf tenv id es)
+  | StrFunApp ((), id, ps, arg_locs) ->
+      (tenv, check_str_fn_app loc cf tenv id ps arg_locs)
   | Assignment {assign_lhs; assign_op; assign_rhs} ->
       (tenv, check_assignment loc cf tenv assign_lhs assign_op assign_rhs)
   | TargetPE e -> (tenv, check_target_pe loc cf tenv e)
@@ -2215,8 +2396,48 @@ and check_statement (cf : context_flags_record) (tenv : Env.t)
   | VarDecl {decl_type; transformation; variables; is_global; annotations} ->
       check_var_decl loc cf tenv decl_type transformation variables annotations
         is_global
-  | FunDef {returntype; funname; arguments; body; annotations} ->
-      check_fundef loc cf tenv returntype funname arguments annotations body
+  | FunDef {returntype; funname; arguments; string_params; body; annotations} ->
+      check_fundef loc cf tenv returntype funname arguments string_params
+        annotations body
+
+(** Checks a function definition against the rules for --stdlib check helpers
+    (void functions with [string] parameters), and records the helpers *)
+let verify_string_helper loc tenv funname returntype arguments string_params
+    body =
+  (match String.Map.find_opt funname.name !string_helpers with
+  | Some {helper_loc; _} ->
+      Semantic_error.stdlib_error funname.id_loc
+        (StringHelperOverloaded (funname.name, Some helper_loc))
+      |> error
+  | None -> ());
+  match string_params with
+  | [] -> ()
+  | (_, first) :: _ ->
+      if not !stdlib_mode then
+        Semantic_error.stdlib_error first.id_loc StringParamsRequireStdlib
+        |> error;
+      if returntype <> UnsizedType.Void then
+        Semantic_error.stdlib_error loc (StringHelperNotVoid funname.name)
+        |> error;
+      if Fun_kind.suffix_from_name funname.name <> FnPlain then
+        Semantic_error.stdlib_error funname.id_loc
+          (StringHelperNotPlain funname.name)
+        |> error;
+      if body.stmt = Skip then
+        Semantic_error.stdlib_error loc (StringHelperDeclaration funname.name)
+        |> error;
+      (match Env.find tenv funname.name with
+      | [] -> ()
+      | prev :: _ ->
+          Semantic_error.stdlib_error funname.id_loc
+            (StringHelperOverloaded (funname.name, Env.location prev))
+          |> error);
+      string_helpers :=
+        String.Map.add !string_helpers ~key:funname.name
+          ~data:
+            { string_positions= List.map ~f:fst string_params
+            ; arity= List.length string_params + List.length arguments
+            ; helper_loc= funname.id_loc }
 
 let add_userdefined_functions tenv stmts_opt =
   match stmts_opt with
@@ -2224,8 +2445,17 @@ let add_userdefined_functions tenv stmts_opt =
   | Some {stmts; _} ->
       let f tenv (s : Ast.untyped_statement) =
         match s with
-        | { stmt= FunDef {returntype; funname; arguments; body; annotations}
+        | { stmt=
+              FunDef
+                { returntype
+                ; funname
+                ; arguments
+                ; string_params
+                ; body
+                ; annotations }
           ; smeta= {loc} } ->
+            verify_string_helper loc tenv funname returntype arguments
+              string_params body;
             let arg_types = Ast.type_of_arguments arguments in
             verify_fundef_overloaded loc tenv funname arg_types returntype;
             let defined =
@@ -2251,9 +2481,207 @@ let check_toplevel_block block tenv stmts_opt =
       (tenv', Some {stmts; xloc})
   | None -> (tenv, None)
 
+(** The names of the user-defined functions that a statement calls, including
+    functions passed as arguments *)
+let rec user_calls_in_stmt acc (s : typed_statement) =
+  let rec in_expr acc (e : typed_expression) =
+    let acc =
+      match e.expr with
+      | FunApp (UserDefined _, id, _) | CondDistApp (UserDefined _, id, _) ->
+          id.name :: acc
+      | Variable id when UnsizedType.is_fun_type e.emeta.type_ -> id.name :: acc
+      | _ -> acc in
+    Ast.fold_expression in_expr acc e.expr in
+  let acc =
+    match s.stmt with
+    | NRFunApp (UserDefined _, id, _) | StrFunApp (_, id, _, _) ->
+        id.name :: acc
+    | _ -> acc in
+  Ast.fold_statement in_expr user_calls_in_stmt
+    (fun acc l -> Ast.fold_lval_with in_expr acc l)
+    acc s.stmt
+
+(** The location of a [reject] or [fatal_error] statement, if there is one *)
+let rec find_reject (s : typed_statement) =
+  match s.stmt with
+  | Reject _ | FatalError _ -> Some s.smeta.loc
+  | _ ->
+      Ast.fold_statement
+        (fun acc _ -> acc)
+        (fun acc s -> Option.first_some acc (find_reject s))
+        (fun acc _ -> acc)
+        None s.stmt
+
+let fundefs_of_block stmts_opt =
+  List.filter_map (Ast.get_stmts stmts_opt) ~f:(fun s ->
+      match s.stmt with
+      | FunDef {returntype; funname; arguments; annotations; body; _} ->
+          Some (returntype, funname, arguments, annotations, body)
+      | _ -> None)
+
+(** String helpers are inlined at each call, so they cannot call each other in a
+    cycle *)
+let verify_string_helpers_acyclic typed_fb =
+  let callees =
+    List.fold_left (fundefs_of_block typed_fb) ~init:String.Map.empty
+      ~f:(fun acc (_, funname, _, _, body) ->
+        if String.Map.mem funname.name !string_helpers then
+          String.Map.add acc ~key:funname.name
+            ~data:
+              (List.filter (user_calls_in_stmt [] body) ~f:(fun n ->
+                   String.Map.mem n !string_helpers))
+        else acc) in
+  (* Helpers that are known to reach no cycle. The search never enters one of
+     them twice, so the check takes time linear in the size of the call
+     graph. *)
+  let acyclic = ref String.Set.empty in
+  let rec visit path name =
+    match List.find_index path ~f:(String.equal name) with
+    | Some i ->
+        let cycle =
+          List.rev (name :: List.filteri path ~f:(fun j _ -> j <= i)) in
+        let loc = (String.Map.find name !string_helpers).helper_loc in
+        Semantic_error.stdlib_error loc (StringHelperRecursive cycle) |> error
+    | None when String.Set.mem name !acyclic -> ()
+    | None ->
+        List.iter
+          (String.Map.find_opt name callees |> Option.value ~default:[])
+          ~f:(visit (name :: path));
+        acyclic := String.Set.add name !acyclic in
+  String.Map.iter !string_helpers ~f:(fun ~key ~data:_ -> visit [] key)
+
+let is_identifier_string s =
+  String.length s > 0
+  && (match s.[0] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false)
+  && String.for_all s ~f:(function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
+    | _ -> false)
+
+(** Check each [@vjp(vjp_fn)] annotation. If the primal has signature
+    [(T_1, ..., T_k) => T_y] and [T_d1, ..., T_dm] are the types of its
+    arguments that are neither [data] nor integer types, then [vjp_fn] must be a
+    plain user-defined function with signature [(T_1, ..., T_k, T_y, T_y) => R],
+    where [R] is [T_d1] if [m = 1] and [tuple(T_d1, ..., T_dm)] otherwise. It
+    must have a body, no [@vjp] annotation, and must not reach a [reject] or
+    [fatal_error]. *)
+let verify_vjp_annotations tenv typed_fb =
+  let fundefs = fundefs_of_block typed_fb in
+  let bodies name =
+    List.filter_map fundefs ~f:(fun (_, funname, _, _, body) ->
+        if String.equal funname.name name && body.stmt <> Skip then Some body
+        else None) in
+  (* depth-first search through the functions that [body] calls *)
+  let find_reject_reachable body =
+    let rec go visited = function
+      | [] -> None
+      | body :: rest -> (
+          match find_reject body with
+          | Some loc -> Some loc
+          | None ->
+              let callees =
+                user_calls_in_stmt [] body
+                |> List.filter ~f:(fun n -> not (String.Set.mem n visited))
+              in
+              let visited =
+                List.fold_left callees ~init:visited ~f:(fun v n ->
+                    String.Set.add n v) in
+              go visited (List.concat_map callees ~f:bodies @ rest)) in
+    go String.Set.empty [body] in
+  let is_extern (a : Annotation.t) = a.name = "extern" && a.args = [] in
+  let check_fundef
+      ( returntype
+      , (funname : identifier)
+      , arguments
+      , annotations
+      , (body : typed_statement) ) =
+    match
+      List.filter annotations ~f:(fun (a : Annotation.t) -> a.name = "vjp")
+    with
+    | [] -> ()
+    | (ann : Annotation.t) :: rest -> (
+        let err e = Semantic_error.vjp_error ann.loc e |> error in
+        (match rest with
+        | (dup : Annotation.t) :: _ ->
+            Semantic_error.vjp_error dup.loc (Duplicate ann.loc) |> error
+        | [] -> ());
+        let vjp_fn =
+          match ann.args with
+          | [name] when is_identifier_string name -> name
+          | [arg] -> err (NotIdentifier arg)
+          | args -> err (Arity (List.length args)) in
+        (* [vjp_fn] replaces the whole reverse pass of the function, so a
+           function that also adds to the target or draws random numbers cannot
+           have one. [_lpdf] and [_lpmf] functions only return a value, so they
+           are allowed. *)
+        (match Fun_kind.suffix_from_name funname.name with
+        | (FnTarget | FnJacobian | FnRng) as suffix ->
+            err (OnSuffix (funname.name, suffix))
+        | FnPlain | FnDist _ -> ());
+        let rt =
+          match returntype with
+          | UnsizedType.Void -> err OnVoid
+          | ReturnType rt -> rt in
+        if body.stmt = Skip && not (List.exists annotations ~f:is_extern) then
+          err OnDeclaration;
+        if UnsizedType.is_discrete_type rt then err (NonDifferentiableReturn rt);
+        let arg_tys = List.map arguments ~f:(fun (_, ut, _) -> ut) in
+        (* [data] arguments and integer arguments get no adjoint *)
+        let is_differentiable (ad, ut, _) =
+          (not (UnsizedType.is_dataonlytype ad))
+          && not (UnsizedType.is_discrete_type ut) in
+        let expected_rt =
+          match
+            List.filter_map arguments ~f:(fun ((_, ut, _) as arg) ->
+                if is_differentiable arg then Some ut else None)
+          with
+          | [] -> err NoDifferentiableArgs
+          | [t] -> t
+          | ts -> UTuple ts in
+        let expected_args = arg_tys @ [rt; rt] in
+        let candidates = Env.find tenv vjp_fn in
+        if List.is_empty candidates then err (FnNotFound vjp_fn);
+        let user_sigs =
+          List.filter_map candidates ~f:(function
+            | Env.
+                { kind= `UserDefined _ | `UserDeclared _
+                ; type_= UFun (args, frt, _, _) } ->
+                Some (List.map ~f:snd args, frt)
+            | _ -> None) in
+        if List.is_empty user_sigs then err (FnNotUserDefined vjp_fn);
+        if Fun_kind.suffix_from_name vjp_fn <> FnPlain then
+          err (FnSuffix vjp_fn);
+        (match
+           List.find_opt user_sigs ~f:(fun (args, _) ->
+               List.equal ~eq:UnsizedType.equal args expected_args)
+         with
+        | None -> err (FnSignature (vjp_fn, expected_args, expected_rt))
+        | Some (_, frt) ->
+            if frt <> ReturnType expected_rt then
+              err (FnReturn (vjp_fn, expected_rt, frt)));
+        let definition =
+          List.find_opt fundefs ~f:(fun (_, name, args, _, b) ->
+              String.equal name.name vjp_fn
+              && b.stmt <> Skip
+              && List.equal ~eq:UnsizedType.equal
+                   (List.map args ~f:(fun (_, ut, _) -> ut))
+                   expected_args) in
+        match definition with
+        | None -> err (FnNoBody vjp_fn)
+        | Some (_, _, _, vjp_annotations, vjp_body) -> (
+            if
+              List.exists vjp_annotations ~f:(fun (a : Annotation.t) ->
+                  a.name = "vjp")
+            then err (FnHasVjp vjp_fn);
+            match find_reject_reachable vjp_body with
+            | Some at -> err (FnRejects (vjp_fn, at))
+            | None -> ())) in
+  List.iter fundefs ~f:check_fundef
+
 let check_functions_block ~allow_undefined_functions tenv stmts_opt =
   let tenv = add_userdefined_functions tenv stmts_opt in
   let _, typed_fb = check_toplevel_block Functions tenv stmts_opt in
+  verify_string_helpers_acyclic typed_fb;
+  verify_vjp_annotations tenv typed_fb;
   let error_on_undefined name funs =
     List.iter (List.rev funs) ~f:(fun f ->
         match f with
@@ -2285,7 +2713,7 @@ let verify_correctness_invariant (ast : untyped_program)
       ; Ast.sexp_of_untyped_program ast |> Sexplib0.Sexp.to_string_hum ]
     [@coverage off]
 
-let check_program_exn ~allow_undefined_functions
+let check_program_exn ~allow_undefined_functions ~stdlib_mode:stdlib
     ({ functionblock= fb
      ; datablock= db
      ; transformeddatablock= tdb
@@ -2296,8 +2724,12 @@ let check_program_exn ~allow_undefined_functions
      ; comments } as ast) =
   warnings := [];
   requires_higher_order_autodiff := [];
-  (* create a new type environment which has only stan-math functions *)
+  stdlib_mode := stdlib;
+  string_helpers := String.Map.empty;
+  (* create a new type environment which has only stan-math functions, plus the
+     stdlib intrinsics in --stdlib mode *)
   let tenv = Lazy.force Env.stan_math_environment in
+  let tenv = if stdlib then add_stdlib_intrinsics tenv else tenv in
   let tenv, typed_fb =
     check_functions_block ~allow_undefined_functions tenv fb in
   let tenv, typed_db = check_toplevel_block Data tenv db in
@@ -2319,6 +2751,7 @@ let check_program_exn ~allow_undefined_functions
   verify_second_order_derivative_compatibility prog;
   attach_warnings prog
 
-let check_program ?(allow_undefined_functions = false) ast =
-  try Result.Ok (check_program_exn ~allow_undefined_functions ast)
+let check_program ?(allow_undefined_functions = false) ?(stdlib_mode = false)
+    ast =
+  try Result.Ok (check_program_exn ~allow_undefined_functions ~stdlib_mode ast)
   with TypecheckerException err -> Result.Error err

@@ -4,6 +4,12 @@ open Dataflow_types
 
 val expr_any : (ExprSet.elt -> bool) -> ExprSet.elt -> bool
 val idx_any : (ExprSet.elt -> bool) -> ExprSet.elt Index.t -> bool
+
+val is_position_dependent_intrinsic : string -> bool
+(** Whether a [StanLib] function with this name is a --stdlib intrinsic whose
+    meaning depends on where it is called ([stanli_idx], [any_empty] or
+    [include_summand]). The optimizer keeps each such call where it is. *)
+
 val cannot_duplicate_expr : ?preserve_stability:bool -> ExprSet.elt -> bool
 val cannot_remove_expr : ExprSet.elt -> bool
 val var_declarations : ('a, 'b) Stmt.t -> string Set.Poly.t

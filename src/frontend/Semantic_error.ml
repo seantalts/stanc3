@@ -1030,11 +1030,234 @@ module StatementError = struct
           "Ill-typed assignment operator %a=." Operator.pp op
 end
 
+module StdlibError = struct
+  type t =
+    | StringParamsRequireStdlib
+    | StringArgsRequireStdlib
+    | StringHelperNotVoid of string
+    | StringHelperNotPlain of string
+    | StringHelperDeclaration of string
+    | StringHelperOverloaded of string * Location_span.t option
+    | StringHelperRecursive of string list
+    | StringHelperReturn
+    | StringHelperCalledWithoutStrings of string
+    | StringHelperAsValue of string
+    | StringArgsToNonHelper of string
+    | StringArgCount of string * int * int
+    | StringArgExpected of string * int
+    | StringArgUnexpected of string * int
+    | StringParamMisuse of string
+    | IncludeSummandArgs of int
+    | IncludeSummandArgType of UnsizedType.t
+    | IntrinsicRedefined of string
+
+  let stdlib_note =
+    Message.create
+      "String parameters are only available when compiling the Stan standard \
+       library with --stdlib."
+
+  let to_grace = function
+    | StringParamsRequireStdlib ->
+        make_error ~notes:[stdlib_note]
+          "Function parameters of type %a are only allowed with --stdlib."
+          quoted "string"
+    | StringArgsRequireStdlib ->
+        make_error ~notes:[stdlib_note]
+          "String literals can only be passed to functions with --stdlib."
+    | StringHelperNotVoid name ->
+        make_error "Function %a has %a parameters, so it must return void."
+          quoted name quoted "string"
+    | StringHelperNotPlain name ->
+        make_error
+          "Function %a has %a parameters, so its name cannot end in a suffix \
+           such as _lp, _rng, _lpdf or _jacobian."
+          quoted name quoted "string"
+    | StringHelperDeclaration name ->
+        make_error
+          "Function %a has %a parameters, so it must be defined with a body \
+           where it is declared."
+          quoted name quoted "string"
+    | StringHelperOverloaded (name, prev) ->
+        make_error
+          ~labels:(optional previous_declaration prev)
+          "Function %a has %a parameters, so it cannot be overloaded or share \
+           a name with another function."
+          quoted name quoted "string"
+    | StringHelperRecursive cycle ->
+        make_error
+          "Functions with %a parameters are inlined, so they cannot be \
+           recursive. Found the cycle %a."
+          quoted "string"
+          Fmt.(list ~sep:(any " -> ") string)
+          cycle
+    | StringHelperReturn ->
+        make_error
+          "A function with %a parameters is inlined at each call, so it cannot \
+           contain %a."
+          quoted "string" quoted "return;"
+    | StringHelperCalledWithoutStrings name ->
+        make_error
+          "Function %a has %a parameters, so each call must pass a string \
+           literal or %a parameter for them."
+          quoted name quoted "string" quoted "string"
+    | StringHelperAsValue name ->
+        make_error
+          "Function %a has %a parameters, so it can only be called as a \
+           statement."
+          quoted name quoted "string"
+    | StringArgsToNonHelper name ->
+        make_error
+          "String arguments can only be passed to a void function with %a \
+           parameters, but %a has none."
+          quoted "string" quoted name
+    | StringArgCount (name, expected, found) ->
+        make_error "Function %a takes %d %a but %d were supplied." quoted name
+          expected arguments expected found
+    | StringArgExpected (name, i) ->
+        make_error
+          "Argument %d of %a is a %a parameter, so it must be a string literal \
+           or a %a parameter."
+          i quoted name quoted "string" quoted "string"
+    | StringArgUnexpected (name, i) ->
+        make_error "Argument %d of %a is not a %a parameter." i quoted name
+          quoted "string"
+    | StringParamMisuse name ->
+        make_error
+          "The %a parameter %a can only be passed to print, reject, \
+           fatal_error, or a %a parameter of another function."
+          quoted "string" quoted name quoted "string"
+    | IncludeSummandArgs n ->
+        make_error "%a takes at most 4 arguments, but %d were supplied." quoted
+          "include_summand" n
+    | IncludeSummandArgType ut ->
+        make_error "%a cannot take an argument of type %a." quoted
+          "include_summand"
+          (actual_style UnsizedType.pp)
+          ut
+    | IntrinsicRedefined name ->
+        make_error
+          "Identifier %a is a --stdlib intrinsic and cannot be redefined."
+          quoted name
+end
+
+module VjpError = struct
+  type t =
+    | Arity of int
+    | NotIdentifier of string
+    | Duplicate of Location_span.t
+    | OnVoid
+    | OnDeclaration
+    | OnSuffix of string * Fun_kind.suffix
+    | NonDifferentiableReturn of UnsizedType.t
+    | NoDifferentiableArgs
+    | FnNotFound of string
+    | FnNotUserDefined of string
+    | FnSignature of string * UnsizedType.t list * UnsizedType.t
+    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
+    | FnSuffix of string
+    | FnHasVjp of string
+    | FnNoBody of string
+    | FnRejects of string * Location_span.t
+
+  let to_grace = function
+    | Arity n ->
+        make_error
+          "%a takes exactly one argument, the name of the pullback function, \
+           but %d were supplied."
+          quoted "@vjp" n
+    | NotIdentifier s ->
+        make_error
+          "The argument of %a must be the name of a function, but found %a."
+          quoted "@vjp" quoted s
+    | Duplicate prev ->
+        make_error
+          ~labels:(context prev "First @vjp annotation here.")
+          "A function can have at most one %a annotation." quoted "@vjp"
+    | OnVoid -> make_error "%a cannot be used on a void function." quoted "@vjp"
+    | OnDeclaration ->
+        make_error
+          "%a must be on the function definition, not on a forward declaration."
+          quoted "@vjp"
+    | OnSuffix (name, suffix) ->
+        let reason =
+          match suffix with
+          | Fun_kind.FnTarget ->
+              "it can change the target with \"target +=\", and that \
+               contribution to the gradient would be lost"
+          | FnJacobian ->
+              "it can change the target with \"jacobian +=\", and that \
+               contribution to the gradient would be lost"
+          | FnRng -> "it draws random numbers, which have no gradient"
+          | _ -> "it is not a plain function" in
+        make_error "%a cannot be used on %a, because %s." quoted "@vjp" quoted
+          name reason
+    | NonDifferentiableReturn ut ->
+        make_error
+          "%a requires a function that returns a differentiable type, but this \
+           function returns %a."
+          quoted "@vjp"
+          (actual_style UnsizedType.pp)
+          ut
+    | NoDifferentiableArgs ->
+        make_error
+          "%a requires a function with at least one differentiable (non-data, \
+           non-integer) argument."
+          quoted "@vjp"
+    | FnNotFound name ->
+        make_error "Pullback function %a for %a is not defined." quoted name
+          quoted "@vjp"
+    | FnNotUserDefined name ->
+        make_error
+          "Pullback function %a for %a must be a user-defined function." quoted
+          name quoted "@vjp"
+    | FnSignature (name, args, rt) ->
+        make_error
+          "No overload of %a has the arguments that %a expects:@ @[(%a)@].@ It \
+           should return %a."
+          quoted name quoted "@vjp"
+          Fmt.(list ~sep:comma (expected_style UnsizedType.pp))
+          args
+          (expected_style UnsizedType.pp)
+          rt
+    | FnReturn (name, expected, found) ->
+        make_error
+          "Pullback function %a for %a must return %a but it returns %a." quoted
+          name quoted "@vjp"
+          (expected_style UnsizedType.pp)
+          expected
+          (actual_style UnsizedType.pp_returntype)
+          found
+    | FnSuffix name ->
+        make_error
+          "Pullback function %a for %a must be a plain function, without a \
+           suffix such as _lp, _rng, _lpdf or _jacobian."
+          quoted name quoted "@vjp"
+    | FnHasVjp name ->
+        make_error
+          "Pullback function %a for %a cannot have a %a annotation itself."
+          quoted name quoted "@vjp" quoted "@vjp"
+    | FnNoBody name ->
+        make_error
+          "Pullback function %a for %a must be defined in Stan, with a body."
+          quoted name quoted "@vjp"
+    | FnRejects (name, at) ->
+        make_error
+          ~labels:(context at "This statement can throw an error.")
+          ~notes:
+            [ Message.create
+                "Check the arguments in the function that calls the @vjp \
+                 function, so that the reverse pass never throws." ]
+          "Pullback function %a for %a cannot call reject or fatal_error."
+          quoted name quoted "@vjp"
+end
+
 type err =
   | TypeError of TypeError.t
   | IdentifierError of IdentifierError.t
   | ExpressionError of ExpressionError.t
   | StatementError of StatementError.t
+  | StdlibError of StdlibError.t
+  | VjpError of VjpError.t
 
 type t = Location_span.t * err
 
@@ -1047,6 +1270,8 @@ let to_grace ?printed_filename ?code (loc, err) =
   | IdentifierError err -> IdentifierError.to_grace err
   | ExpressionError err -> ExpressionError.to_grace err
   | StatementError err -> StatementError.to_grace err
+  | StdlibError err -> StdlibError.to_grace err
+  | VjpError err -> VjpError.to_grace err
 
 (* -- Constructors ---------------------------------------------------------- *)
 
@@ -1347,3 +1572,6 @@ let duplicate_arg_names loc id =
 
 let incompatible_return_types loc inc =
   (loc, TypeError (TypeError.IncompatibleReturnType inc))
+
+let stdlib_error loc e = (loc, StdlibError e)
+let vjp_error loc e = (loc, VjpError e)

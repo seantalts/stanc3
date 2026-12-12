@@ -1,0 +1,3 @@
+void f_lp(string fn, real x) {
+  print(fn);
+}
