@@ -1200,8 +1200,8 @@ module VjpError = struct
           ut
     | NoDifferentiableArgs ->
         make_error
-          "%a requires a function with at least one argument that is not an \
-           integer type."
+          "%a requires a function with at least one differentiable (non-data, \
+           non-integer) argument."
           quoted "@vjp"
     | FnNotFound name ->
         make_error "Pullback function %a for %a is not defined." quoted name

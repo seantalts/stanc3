@@ -2558,11 +2558,12 @@ let is_identifier_string s =
     | _ -> false)
 
 (** Check each [@vjp(vjp_fn)] annotation. If the primal has signature
-    [(T_1, ..., T_k) => T_y] and [T_d1, ..., T_dm] are its argument types that
-    are not integer types, then [vjp_fn] must be a plain user-defined function
-    with signature [(T_1, ..., T_k, T_y, T_y) => R], where [R] is [T_d1] if
-    [m = 1] and [tuple(T_d1, ..., T_dm)] otherwise. It must have a body, no
-    [@vjp] annotation, and must not reach a [reject] or [fatal_error]. *)
+    [(T_1, ..., T_k) => T_y] and [T_d1, ..., T_dm] are the types of its
+    arguments that are neither [data] nor integer types, then [vjp_fn] must be a
+    plain user-defined function with signature [(T_1, ..., T_k, T_y, T_y) => R],
+    where [R] is [T_d1] if [m = 1] and [tuple(T_d1, ..., T_dm)] otherwise. It
+    must have a body, no [@vjp] annotation, and must not reach a [reject] or
+    [fatal_error]. *)
 let verify_vjp_annotations tenv typed_fb =
   let fundefs = fundefs_of_block typed_fb in
   let bodies name =
@@ -2624,10 +2625,14 @@ let verify_vjp_annotations tenv typed_fb =
           err OnDeclaration;
         if UnsizedType.is_discrete_type rt then err (NonDifferentiableReturn rt);
         let arg_tys = List.map arguments ~f:(fun (_, ut, _) -> ut) in
+        (* [data] arguments and integer arguments get no adjoint *)
+        let is_differentiable (ad, ut, _) =
+          (not (UnsizedType.is_dataonlytype ad))
+          && not (UnsizedType.is_discrete_type ut) in
         let expected_rt =
           match
-            List.filter arg_tys ~f:(fun t ->
-                not (UnsizedType.is_discrete_type t))
+            List.filter_map arguments ~f:(fun ((_, ut, _) as arg) ->
+                if is_differentiable arg then Some ut else None)
           with
           | [] -> err NoDifferentiableArgs
           | [t] -> t

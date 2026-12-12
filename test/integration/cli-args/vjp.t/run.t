@@ -82,11 +82,11 @@ Errors in the annotated function
     3 │    void f(real x) { print(x); }
   [1]
   $ stanc int_args.stan
-  error: "@vjp" requires a function with at least one argument that is not an integer type.
+  error: "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
       ┌─ int_args.stan:3:3
     2 │    real f_vjp(int n, real y, real dy) { return dy; }
     3 │    @vjp(f_vjp)
-      │    ^^^^^^^^^^^ "@vjp" requires a function with at least one argument that is not an integer type.
+      │    ^^^^^^^^^^^ "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
     4 │    real f(int n) { return n; }
   [1]
   $ stanc int_return.stan
@@ -258,16 +258,50 @@ The pullback can be overloaded, and the overload with the expected signature is 
 A function that returns a tuple gets the tuple and its adjoint
   $ stanc tuple_return.stan
 
-A data argument gets an adjoint like any other argument that is not an integer
+A data argument gets no adjoint, so with one other argument the pullback
+returns that argument's adjoint alone
   $ stanc data_arg.stan
-  $ stanc data_arg_wrong.stan
-  error: Pullback function "f_vjp" for "@vjp" must return tuple(real, real) but it returns real.
-      ┌─ data_arg_wrong.stan:3:3
-    2 │    real f_vjp(real a, real b, real y, real dy) { return a * dy; }
+
+With two arguments that are not data, the pullback returns a tuple of their
+adjoints
+  $ stanc data_arg_two.stan
+
+A function whose arguments are all data or integers has nothing to
+differentiate
+  $ stanc data_only.stan
+  error: "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+      ┌─ data_only.stan:3:3
+    2 │    real f_vjp(real a, real y, real dy) { return dy; }
     3 │    @vjp(f_vjp)
-      │    ^^^^^^^^^^^ Pullback function "f_vjp" for "@vjp" must return tuple(real,
-      │                                                                       real) but it returns real.
-    4 │    real f(data real a, real b) { return a * b; }
+      │    ^^^^^^^^^^^ "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+    4 │    real f(data real a) { return a; }
+  [1]
+  $ stanc data_int_only.stan
+  error: "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+      ┌─ data_int_only.stan:3:3
+    2 │    real f_vjp(real a, int n, real y, real dy) { return dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+    4 │    real f(data real a, int n) { return a * n; }
+  [1]
+  $ stanc data_tuple.stan
+  error: "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+      ┌─ data_tuple.stan:3:3
+    2 │    real f_vjp(tuple(real, real) t, real y, real dy) { return dy; }
+    3 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ "@vjp" requires a function with at least one differentiable (non-data, non-integer) argument.
+    4 │    real f(data tuple(real, real) t) { return t.1 * t.2; }
+  [1]
+
+A pullback that returns an adjoint for a data argument is rejected
+  $ stanc data_arg_wrong.stan
+  error: Pullback function "f_vjp" for "@vjp" must return real but it returns tuple(real, real).
+      ┌─ data_arg_wrong.stan:6:3
+    5 │    }
+    6 │    @vjp(f_vjp)
+      │    ^^^^^^^^^^^ Pullback function "f_vjp" for "@vjp" must return real but it returns tuple(
+      │                real, real).
+    7 │    real f(data real a, real b) { return a * b; }
   [1]
 
 The purity check follows a cycle in the call graph
