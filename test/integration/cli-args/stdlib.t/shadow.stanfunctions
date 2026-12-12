@@ -1,0 +1,18 @@
+real normal_lpdf(real y, real mu, real sigma) {
+  return -0.5 * square((y - mu) / sigma) - log(sigma);
+}
+real std_normal_lcdf(real y) {
+  return log(Phi(y));
+}
+real log_inv_logit_diff(real a, real b) {
+  return a - log1p_exp(a) - log1p_exp(b) + log_diff_exp(b, a);
+}
+real uses_both(real y, vector ys) {
+  // the stdlib definitions for reals, Stan Math for vectors
+  return normal_lpdf(y | 0, 1) + normal_lpdf(ys | 0, 1) + std_normal_lcdf(y);
+}
+real prefers_stdlib(real y) {
+  // Stan Math has exact (int, real) signatures, but when a stdlib
+  // definition accepts the arguments, it comes first
+  return log_inv_logit_diff(1, y) + normal_lpdf(1 | y, 1);
+}

@@ -1,0 +1,14 @@
+real uses_intrinsics(real y) {
+  real lp = 0;
+  for (i in 1:3) {
+    if (stanli_idx() > 0) lp += y;
+    if (any_empty()) lp += 1;
+    if (include_summand(y)) lp += 2;
+  }
+  lp += stanli_idx() + stanli_idx();
+  lp += any_empty() * any_empty();
+  return lp;
+}
+real calls_it(real y) {
+  return uses_intrinsics(y) + stanli_idx();
+}

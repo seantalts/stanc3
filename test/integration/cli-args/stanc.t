@@ -98,6 +98,13 @@ Show help
              If set, the generated C++ will only contain the code for the
              functions in the functions block, not the full Stan model class.
   
+         --stdlib
+             Compile the Stan standard library. Allows function definitions to
+             use the names of Stan Math functions, enables the stdlib
+             intrinsics (include_summand, any_empty, stanli_idx, fixed6,
+             ldlt_d), and allows string parameters on void check helpers. Not
+             intended for regular models.
+  
          --use-opencl
              If set, try to use matrix_cl signatures for supported Stan Math
              functions.

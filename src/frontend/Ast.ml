@@ -103,8 +103,14 @@ type 'e truncation =
   | TruncateBetween of 'e * 'e
 [@@deriving sexp_of, compare, map, fold]
 
-(** Things that can be printed *)
-type 'e printable = PString of string | PExpr of 'e
+(** Things that can be printed. [PStringParam] is a use of a [string] parameter
+    of a [--stdlib] check helper; the parser produces it, and [Ast_to_Mir]
+    replaces it with the literal at each inlined call, so it never reaches the
+    MIR. *)
+type 'e printable =
+  | PString of string
+  | PExpr of 'e
+  | PStringParam of identifier
 [@@deriving sexp_of, compare, map, fold]
 
 type ('l, 'e) lvalue =
@@ -143,6 +149,14 @@ type ('e, 's, 'l, 'f) statement =
   | Assignment of
       {assign_lhs: 'l lvalue_pack; assign_op: assignmentoperator; assign_rhs: 'e}
   | NRFunApp of 'f * identifier * 'e list
+  | StrFunApp of
+      'f
+      * identifier
+      * 'e printable list
+      * (Location_span.t list[@sexp.opaque] [@compare.ignore])
+      (** A call statement with at least one string argument, which is only
+          valid for a [--stdlib] check helper with [string] parameters. The list
+          holds the location of each argument, for error messages. *)
   | TargetPE of 'e
   | JacobianPE of 'e
   | Tilde of
@@ -181,6 +195,11 @@ type ('e, 's, 'l, 'f) statement =
       ; arguments:
           (Middle.UnsizedType.autodifftype * Middle.UnsizedType.t * identifier)
           list
+      ; string_params: (int * identifier) list [@sexp_drop_if List.is_empty]
+            (** [string] parameters of a [--stdlib] check helper, with their
+                0-based positions in the full parameter list. They are kept
+                apart from [arguments] so that no [string] type is needed in
+                [UnsizedType]. *)
       ; annotations: Annotation.t list
       ; body: 's }
 [@@deriving sexp_of, compare, map, fold]
@@ -387,6 +406,48 @@ let rec lvalue_of_expr_opt ({expr; emeta} : untyped_expression) =
       let+ l = base_lvalue {expr; emeta} in
       LValue l
 
+(** Rewrite the uses of a [--stdlib] check helper's [string] parameters [names]
+    in its [body]. A parameter passed to [print], [reject] or [fatal_error]
+    becomes a [PStringParam], and a call statement that passes one becomes a
+    [StrFunApp]. Any other use stays a [Variable], which the typechecker
+    rejects. *)
+let resolve_string_params names (body : untyped_statement) =
+  let to_printable (e : untyped_expression) =
+    match e.expr with
+    | Variable id when String.Set.mem id.name names -> PStringParam id
+    | _ -> PExpr e in
+  let printables = List.map ~f:(function PExpr e -> to_printable e | p -> p) in
+  let rec go ({stmt; smeta} : untyped_statement) =
+    let stmt =
+      match stmt with
+      | Print ps -> Print (printables ps)
+      | Reject ps -> Reject (printables ps)
+      | FatalError ps -> FatalError (printables ps)
+      | StrFunApp (k, id, ps, locs) -> StrFunApp (k, id, printables ps, locs)
+      | NRFunApp (k, id, es) ->
+          let ps = List.map ~f:to_printable es in
+          if List.exists ps ~f:(function PStringParam _ -> true | _ -> false)
+          then
+            StrFunApp
+              ( k
+              , id
+              , ps
+              , List.map es ~f:(fun (e : untyped_expression) -> e.emeta.loc) )
+          else stmt
+      | _ -> map_statement Fun.id go Fun.id stmt in
+    {stmt; smeta} in
+  if String.Set.is_empty names then body else go body
+
+(** All parameters of a function definition in order: the typed [arguments] with
+    the [string_params] put back at their positions *)
+let fun_params arguments string_params =
+  let rec merge i args strs =
+    match (args, strs) with
+    | _, (j, sid) :: strs when i = j -> `Str sid :: merge (i + 1) args strs
+    | arg :: args, _ -> `Arg arg :: merge (i + 1) args strs
+    | [], _ -> List.map ~f:(fun (_, sid) -> `Str sid) strs in
+  merge 0 arguments string_params
+
 let type_of_arguments (l : (UnsizedType.autodifftype * UnsizedType.t * 'a) list)
     : UnsizedType.argumentlist =
   List.map ~f:(fun (a, t, _) -> (a, t)) l
@@ -425,6 +486,7 @@ let get_loc_tf (t : untyped_expression Transformation.t) =
 let get_first_loc (s : untyped_statement) =
   match s.stmt with
   | NRFunApp (_, id, _)
+   |StrFunApp (_, id, _, _)
    |For {loop_variable= id; _}
    |ForEach (id, _, _)
    |FunDef {funname= id; _} ->

@@ -1,0 +1,6 @@
+void g(real x) {
+  print(x);
+}
+void h(real x) {
+  g("a");
+}

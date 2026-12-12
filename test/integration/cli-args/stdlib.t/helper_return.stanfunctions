@@ -1,0 +1,4 @@
+void f(string fn, real x) {
+  if (x > 0) return;
+  reject(fn);
+}

@@ -1,0 +1,7 @@
+real std_normal_lcdf_vjp(real x, real y, real dy) {
+  return dy * exp(std_normal_lpdf(x) - y);
+}
+@vjp(std_normal_lcdf_vjp)
+real std_normal_lcdf(real x) {
+  return log(Phi(x));
+}

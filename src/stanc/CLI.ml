@@ -79,6 +79,15 @@ module Options = struct
        means the definition will be provided later as a C++ function." in
     Arg.(multi_flag "allow-undefined" & info ~doc)
 
+  let stdlib_mode =
+    let doc =
+      "Compile the Stan standard library. Allows function definitions to use \
+       the names of Stan Math functions, enables the stdlib intrinsics \
+       ($(b,include_summand), $(b,any_empty), $(b,stanli_idx), $(b,fixed6), \
+       $(b,ldlt_d)), and allows $(b,string) parameters on $(b,void) check \
+       helpers. Not intended for regular models." in
+    Arg.(multi_flag "stdlib" & info ~doc)
+
   let auto_format =
     let doc =
       "Output a formatted version of the Stan program. The output can be \
@@ -402,6 +411,7 @@ module Conversion = struct
     let open Options in
     let+ optimization_level
     and+ allow_undefined
+    and+ stdlib_mode
     and+ standalone_functions
     and+ use_opencl
     and+ include_source = include_paths
@@ -417,6 +427,7 @@ module Conversion = struct
     Driver.Flags.
       { optimization_level
       ; allow_undefined
+      ; stdlib_mode
       ; functions_only= false
       ; standalone_functions
       ; use_opencl

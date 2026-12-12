@@ -665,9 +665,30 @@ let function_inlining (mir : Program.Typed.t) =
       ~f:(fun accum Program.{fdname; _} ->
         String.Map.update accum ~key:fdname ~f:(fun o ->
             Some (Option.value_map o ~default:true ~f:(fun _ -> false)))) in
+  (* A function with a [@vjp] annotation has a custom pullback, so its calls
+     have to stay calls. *)
+  let has_vjp Program.{fdannotations; _} =
+    List.exists fdannotations ~f:(fun (a : Annotation.t) -> a.name = "vjp")
+  in
+  (* Inlining would move a --stdlib intrinsic such as [stanli_idx()] out of the
+     function that it belongs to. *)
+  let uses_position_dependent_intrinsic Program.{fdbody; _} =
+    Option.value_map fdbody ~default:false ~f:(fun body ->
+        fold_stmts ~init:false
+          ~take_stmt:(fun acc _ -> acc)
+          ~take_expr:(fun acc e ->
+            acc
+            || Expr.Helpers.contains_fn_kind
+                 (function
+                   | StanLib (name, _) -> is_position_dependent_intrinsic name
+                   | _ -> false)
+                 e)
+          [body]) in
   let inlineable_functions =
-    List.filter mir.functions_block ~f:(fun Program.{fdname; _} ->
-        String.Map.find fdname can_inline) in
+    List.filter mir.functions_block ~f:(fun (Program.{fdname; _} as fd) ->
+        String.Map.find fdname can_inline
+        && (not (has_vjp fd))
+        && not (uses_position_dependent_intrinsic fd)) in
   let inline_map = create_function_inline_map inlineable_functions in
   let dataonly_inline_function_statements =
     List.map

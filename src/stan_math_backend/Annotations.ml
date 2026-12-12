@@ -21,6 +21,19 @@ let recognized_annotation a args target =
                    "Annotation '%@%s' can only be applied to functions, but \
                     was applied here to type %a."
                    a Middle.UnsizedType.pp type_)))
+  | "vjp", _ -> (
+      (* the typechecker checks the argument; the C++ backend ignores the
+         annotation and differentiates the function body as usual *)
+      match target with
+      | Function _ -> Ok ()
+      | Variable {type_; _} ->
+          Error
+            (Some
+               (fun ppf () ->
+                 Fmt.pf ppf
+                   "Annotation '%@%s' can only be applied to functions, but \
+                    was applied here to type %a."
+                   a Middle.UnsizedType.pp type_)))
   | "latent", [] -> (
       match target with
       | Variable _ -> Ok ()

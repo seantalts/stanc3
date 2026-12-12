@@ -1,0 +1,1 @@
+real f(real x) { return fixed6(x); }

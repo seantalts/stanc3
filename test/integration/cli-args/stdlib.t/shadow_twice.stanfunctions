@@ -1,0 +1,6 @@
+real normal_lpdf(real y, real mu, real sigma) {
+  return 0;
+}
+real normal_lpdf(real y, real mu, real sigma) {
+  return 1;
+}

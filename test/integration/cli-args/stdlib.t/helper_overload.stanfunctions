@@ -1,0 +1,6 @@
+void f(string fn, real x) {
+  reject(fn);
+}
+void f(string fn, vector x) {
+  reject(fn);
+}
