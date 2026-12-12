@@ -1,0 +1,3 @@
+void f(strin fn, real x) {
+  print(x);
+}

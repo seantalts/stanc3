@@ -607,5 +607,5 @@ Flags not used elsewhere in the tests
     2 │  
       = Expected "functions {", "data {", "transformed data {", "parameters {",
         "transformed parameters {", "model {", or "generated quantities {".
-        (Parse error state 464)
+        (Parse error state 472)
   [1]

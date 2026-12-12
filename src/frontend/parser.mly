@@ -373,9 +373,21 @@ function_def:
     body = located_statement(block_statement)
     {
       grammar_logger "function_def";
-      let returntype, funname, arguments = fn in
+      let returntype, funname, params = fn in
+      let arguments =
+        List.filter_map params ~f:(function `Arg a -> Some a | `Str _ -> None)
+      in
+      let string_params =
+        List.mapi params ~f:(fun i p -> (i, p))
+        |> List.filter_map ~f:(function
+          | (i, `Str id) -> Some (i, id) | (_, `Arg _) -> None) in
+      let body =
+        Ast.resolve_string_params
+          (String.Set.of_list (List.map ~f:(fun (_, id) -> id.name) string_params))
+          body in
       {
-        stmt = FunDef { returntype; funname; arguments; annotations; body };
+        stmt =
+          FunDef { returntype; funname; arguments; string_params; annotations; body };
         smeta = { loc = location_span_of_positions $sloc };
       }
     }
@@ -392,8 +404,20 @@ arg_decl:
   | od = option(DATABLOCK) ut = unsized_type id = decl_identifier
     {
       grammar_logger "arg_decl";
-      if Option.is_some od then (UnsizedType.DataOnly, ut, id)
-      else (AutoDiffable, ut, id)
+      if Option.is_some od then `Arg (UnsizedType.DataOnly, ut, id)
+      else `Arg (AutoDiffable, ut, id)
+    }
+  (* [string] is not a keyword: it is only recognized here, as the type of a
+     parameter of a --stdlib check helper *)
+  | ty = IDENTIFIER id = decl_identifier
+    {
+      grammar_logger "arg_decl_string";
+      if String.equal ty "string" then `Str id
+      else
+        parse_error
+          ("@{<light_red>Ill-formed function argument.@} Expected a type but \
+            found identifier @{<green>\"" ^ ty ^ "\"@}.")
+          $loc(ty)
     }
 
 unsized_type:
@@ -865,10 +889,18 @@ common_expression:
       grammar_logger "row_vector_expression";
       build_expr (RowVectorExpr xs) $loc
     }
-  | id = identifier LPAREN
-    args = separated_list(COMMA, expression) RPAREN
+  | id = identifier LPAREN fargs = separated_list(COMMA, fun_arg)
+    RPAREN
     {
       grammar_logger "fun_app";
+      let args =
+        List.map fargs ~f:(function
+          | PExpr e, _ -> e
+          | _, loc ->
+              parse_error
+                "@{<light_red>Ill-formed expression.@} String literals can \
+                 only be passed to a function call statement."
+                loc) in
       let app =
         if
           List.length args = 1
@@ -959,6 +991,13 @@ indexes:
   | i1 = indexes COMMA i2 = indexes
     { grammar_logger "indexes"; i1 @ i2 }
 
+(* An argument in a function call. String literals are only valid in call
+   statements, where they are arguments for the [string] parameters of a
+   --stdlib check helper. *)
+fun_arg:
+  | e = expression { (PExpr e, $loc) }
+  | s = string_literal { (PString s, $loc) }
+
 printables:
   | e = expression
     { grammar_logger "printable expression"; [ PExpr e ] }
@@ -992,9 +1031,16 @@ atomic_statement:
           assign_rhs = e;
         }
     }
-  | id = identifier LPAREN
-    args = separated_list(COMMA, expression) RPAREN SEMICOLON
-    { grammar_logger "funapp_statement"; NRFunApp ((), id, args) }
+  | id = identifier LPAREN fargs = separated_list(COMMA, fun_arg)
+    RPAREN SEMICOLON
+    {
+      grammar_logger "funapp_statement";
+      let ps = List.map ~f:fst fargs in
+      match Option.all (List.map ps ~f:(function PExpr e -> Some e | _ -> None))
+      with
+      | Some args -> NRFunApp ((), id, args)
+      | None -> StrFunApp ((), id, ps)
+    }
   | e = expression TILDE id = identifier LPAREN
     es = separated_list(COMMA, expression) RPAREN
     ot = option(truncation) SEMICOLON

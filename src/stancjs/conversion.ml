@@ -116,6 +116,7 @@ let process_flags name code (flags : 'a Js.opt) includes :
                else if is_flag_set "Oexperimental" then Optimize.Oexperimental
                else Optimize.O0)
           ; allow_undefined= is_flag_set "allow-undefined"
+          ; stdlib_mode= is_flag_set "stdlib"
           ; functions_only= is_flag_set "functions-only"
           ; standalone_functions= is_flag_set "standalone-functions"
           ; use_opencl= is_flag_set "use-opencl"

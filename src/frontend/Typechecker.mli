@@ -17,11 +17,15 @@ open Ast
 
 val check_program :
      ?allow_undefined_functions:bool
+  -> ?stdlib_mode:bool
   -> untyped_program
   -> (typed_program * Warnings.t list, Semantic_error.t) result
 (** Type check a Stan program, returning a typed program and warnings or an
     error. When [allow_undefined_functions] is set to [true], the typechecker
-    will not check that all functions have a definition. *)
+    will not check that all functions have a definition. When [stdlib_mode] is
+    set to [true] ([--stdlib]), function definitions may replace Stan Math
+    signatures, the stdlib intrinsics are in scope, and void functions may have
+    [string] parameters. *)
 
 val operator_stan_math_return_type :
      Middle.Operator.t

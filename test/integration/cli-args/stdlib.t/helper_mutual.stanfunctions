@@ -1,0 +1,10 @@
+void g(string fn, real x) {
+  print(fn);
+}
+void f(string fn, real x) {
+  g(fn, x);
+  h(fn, x);
+}
+void h(string fn, real x) {
+  f(fn, x);
+}
