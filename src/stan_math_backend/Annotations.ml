@@ -14,6 +14,13 @@ let recognized_annotation a args ty =
       match ty with
       | Middle.UnsizedType.UFun _ -> `Fine
       | _ -> `WrongType)
+  | "vectorize", _ -> (
+      (* the typechecker checks that it has no arguments. A call with
+         containers runs the function on each element; only stanli runs such
+         calls (Typechecker.vectorized_calls) *)
+      match ty with
+      | Middle.UnsizedType.UFun _ -> `Fine
+      | _ -> `WrongType)
   | "latent", [] -> (
       match ty with Middle.UnsizedType.UFun _ -> `WrongType | _ -> `Fine)
   | _ -> `Unknown
