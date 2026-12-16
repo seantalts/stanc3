@@ -1900,6 +1900,13 @@ let compute_block_statement_returntype srt1 srt2 =
 
 (* statements which contain statements, and therefore need to be mutually
    recursive with check_statement *)
+let is_identifier_string s =
+  String.length s > 0
+  && (match s.[0] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false)
+  && String.for_all s ~f:(function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
+    | _ -> false)
+
 let rec check_if_then_else loc cf tenv pred_e s_true s_false_opt =
   let te =
     check_expression_of_int_type cf tenv pred_e "Condition in conditional" in
@@ -2220,12 +2227,15 @@ and get_fn_decl_or_defn loc tenv id arg_tys rt (body : Ast.untyped_statement)
     annotations =
   let is_extern Middle.Annotation.{name; args; _} =
     name = "extern" && args = [] in
+  (* the compiler writes the body of a [@grad] function (grad_body) *)
+  let is_grad Middle.Annotation.{name; _} = name = "grad" in
   match body with
   | {stmt= Skip; _} -> (
       match exists_matching_fn_declared tenv id arg_tys rt with
       | Some prev -> Semantic_error.fn_decl_exists loc id.name prev |> error
       | None ->
-          if List.exists annotations ~f:is_extern then `UserDefined id.id_loc
+          if List.exists annotations ~f:(fun a -> is_extern a || is_grad a) then
+            `UserDefined id.id_loc
           else `UserDeclared id.id_loc)
   | _ -> (
       match List.find_opt annotations ~f:is_extern with
@@ -2304,7 +2314,79 @@ and add_function tenv id type_ defined =
         :: drop_replaced_stan_math (Env.find tenv id.name))
   | _ -> Env.add tenv id.name type_ defined
 
+(** Checks a [@grad(vg)] annotation on a function [f]. [f] returns [real] and
+    has no body: Ast_to_Mir writes [return vg(x_1, ..., x_k).1;]. [vg] takes
+    exactly the arguments of [f] and returns [tuple(real, T_d1, ..., T_dm)]: the
+    value of [f], then the partial derivative of [f] with respect to each
+    argument that is neither [data] nor of an integer type, in order.
+    verify_grad_annotations checks [vg]'s definition. *)
+and verify_grad_annotation tenv return_ty (id : identifier) args annotations
+    (body : Ast.untyped_statement) =
+  match
+    List.filter annotations ~f:(fun (a : Annotation.t) -> a.name = "grad")
+  with
+  | [] -> ()
+  | (ann : Annotation.t) :: rest -> (
+      let err e = Semantic_error.grad_error ann.loc e |> error in
+      (match rest with
+      | (dup : Annotation.t) :: _ ->
+          Semantic_error.grad_error dup.loc (Duplicate ann.loc) |> error
+      | [] -> ());
+      (match
+         List.find_opt annotations ~f:(fun (a : Annotation.t) -> a.name = "vjp")
+       with
+      | Some vjp -> err (WithVjp vjp.loc)
+      | None -> ());
+      let vg =
+        match ann.args with
+        | [name] when is_identifier_string name -> name
+        | [arg] -> err (NotIdentifier arg)
+        | args -> err (Arity (List.length args)) in
+      (match Fun_kind.suffix_from_name id.name with
+      | (FnTarget | FnJacobian | FnRng) as suffix ->
+          err (OnSuffix (id.name, suffix))
+      | FnPlain | FnDist _ -> ());
+      if return_ty <> UnsizedType.ReturnType UReal then
+        err (NonRealReturn return_ty);
+      if body.stmt <> Skip then err OnDefinition;
+      let rec real_container = function
+        | UnsizedType.UReal | UVector | URowVector | UMatrix -> true
+        | UArray t -> real_container t
+        | _ -> false in
+      let partials =
+        List.filter_map args ~f:(fun (ad, ut, (arg : identifier)) ->
+            if UnsizedType.is_discrete_type ut then None
+            else if not (real_container ut) then err (ArgType (arg.name, ut))
+            else if UnsizedType.is_dataonlytype ad then None
+            else Some ut) in
+      if List.is_empty partials then err NoDifferentiableArgs;
+      let expected_rt = UnsizedType.UTuple (UReal :: partials) in
+      let expected_args = List.map args ~f:(fun (ad, ut, _) -> (ad, ut)) in
+      let candidates = Env.find tenv vg in
+      if List.is_empty candidates then err (FnNotFound vg);
+      let user_sigs =
+        List.filter_map candidates ~f:(function
+          | Env.
+              { kind= `UserDefined _ | `UserDeclared _
+              ; type_= UFun (args, frt, _, _) } ->
+              Some (args, frt)
+          | _ -> None) in
+      if List.is_empty user_sigs then err (FnNotUserDefined vg);
+      if Fun_kind.suffix_from_name vg <> FnPlain then err (FnSuffix vg);
+      match
+        List.find_opt user_sigs ~f:(fun (args, _) ->
+            List.equal
+              ~eq:(fun (a, t) (a', t') ->
+                UnsizedType.equal_autodifftype a a' && UnsizedType.equal t t')
+              args expected_args)
+      with
+      | None -> err (FnSignature (vg, expected_args))
+      | Some (_, frt) ->
+          if frt <> ReturnType expected_rt then
+            err (FnReturn (vg, expected_rt, frt)))
+
 and check_fundef loc cf tenv return_ty id args string_params annotations body =
+  verify_grad_annotation tenv return_ty id args annotations body;
   List.iter args ~f:(fun (_, _, id) -> verify_identifier id);
   List.iter string_params ~f:(fun (_, id) -> verify_identifier id);
   verify_identifier id;
@@ -2550,13 +2632,6 @@ let verify_string_helpers_acyclic typed_fb =
         acyclic := String.Set.add name !acyclic in
   String.Map.iter !string_helpers ~f:(fun ~key ~data:_ -> visit [] key)
 
-let is_identifier_string s =
-  String.length s > 0
-  && (match s.[0] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false)
-  && String.for_all s ~f:(function
-    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true
-    | _ -> false)
-
 (** Check each [@vjp(vjp_fn)] annotation. If the primal has signature
     [(T_1, ..., T_k) => T_y] and [T_d1, ..., T_dm] are the types of its
     arguments that are neither [data] nor integer types, then [vjp_fn] must be a
@@ -2566,9 +2641,20 @@ let is_identifier_string s =
     [fatal_error]. *)
 let verify_vjp_annotations tenv typed_fb =
   let fundefs = fundefs_of_block typed_fb in
+  (* a [@grad(vg)] function has no body and runs [vg] *)
+  let grad_fns name =
+    List.concat_map fundefs ~f:(fun (_, funname, _, annotations, _) ->
+        if String.equal funname.name name then
+          List.concat_map annotations ~f:(fun (a : Annotation.t) ->
+              if a.name = "grad" then a.args else [])
+        else []) in
   let bodies name =
     List.filter_map fundefs ~f:(fun (_, funname, _, _, body) ->
-        if String.equal funname.name name && body.stmt <> Skip then Some body
+        if
+          (String.equal funname.name name
+          || List.exists (grad_fns name) ~f:(String.equal funname.name))
+          && body.stmt <> Skip
+        then Some body
         else None) in
   (* depth-first search through the functions that [body] calls *)
   let find_reject_reachable body =
@@ -2677,11 +2763,45 @@ let verify_vjp_annotations tenv typed_fb =
             | None -> ())) in
   List.iter fundefs ~f:check_fundef
 
+(** The function that a [@grad(vg)] annotation names must have a body and no
+    [@vjp] or [@grad] annotation itself. grad_body checked the rest. *)
+let verify_grad_annotations typed_fb =
+  let fundefs = fundefs_of_block typed_fb in
+  List.iter fundefs ~f:(fun (_, _, arguments, annotations, _) ->
+      List.iter annotations ~f:(fun (ann : Annotation.t) ->
+          match (ann.name, ann.args) with
+          | "grad", [vg] -> (
+              let arg_tys =
+                List.map arguments ~f:(fun (ad, ut, _) -> (ad, ut)) in
+              let definition =
+                List.find_opt fundefs ~f:(fun (_, name, args, _, b) ->
+                    String.equal name.name vg && b.stmt <> Skip
+                    && List.equal
+                         ~eq:(fun (a, t) (a', t') ->
+                           UnsizedType.equal_autodifftype a a'
+                           && UnsizedType.equal t t')
+                         (List.map args ~f:(fun (ad, ut, _) -> (ad, ut)))
+                         arg_tys) in
+              match definition with
+              | None -> Semantic_error.grad_error ann.loc (FnNoBody vg) |> error
+              | Some (_, _, _, vg_annotations, _) -> (
+                  match
+                    List.find_opt vg_annotations ~f:(fun (a : Annotation.t) ->
+                        a.name = "vjp" || a.name = "grad")
+                  with
+                  | Some a ->
+                      Semantic_error.grad_error ann.loc
+                        (FnHasAnnotation (vg, a.name))
+                      |> error
+                  | None -> ()))
+          | _ -> ()))
+
 let check_functions_block ~allow_undefined_functions tenv stmts_opt =
   let tenv = add_userdefined_functions tenv stmts_opt in
   let _, typed_fb = check_toplevel_block Functions tenv stmts_opt in
   verify_string_helpers_acyclic typed_fb;
   verify_vjp_annotations tenv typed_fb;
+  verify_grad_annotations typed_fb;
   let error_on_undefined name funs =
     List.iter (List.rev funs) ~f:(fun f ->
         match f with

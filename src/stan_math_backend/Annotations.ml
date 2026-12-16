@@ -8,6 +8,12 @@ let recognized_annotation a args ty =
       match ty with
       | Middle.UnsizedType.UFun _ -> `Fine
       | _ -> `WrongType)
+  | "grad", _ -> (
+      (* the typechecker checks the argument and writes the body, [return
+         vg(...).1;], which the C++ backend differentiates as usual *)
+      match ty with
+      | Middle.UnsizedType.UFun _ -> `Fine
+      | _ -> `WrongType)
   | "latent", [] -> (
       match ty with Middle.UnsizedType.UFun _ -> `WrongType | _ -> `Fine)
   | _ -> `Unknown

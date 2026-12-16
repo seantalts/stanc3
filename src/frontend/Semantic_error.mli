@@ -47,6 +47,27 @@ module VjpError : sig
     | FnRejects of string * Location_span.t
 end
 
+(** Errors in a [@grad(vg)] function annotation *)
+module GradError : sig
+  type t =
+    | Arity of int
+    | NotIdentifier of string
+    | Duplicate of Location_span.t
+    | WithVjp of Location_span.t
+    | OnDefinition
+    | OnSuffix of string * Fun_kind.suffix
+    | NonRealReturn of UnsizedType.returntype
+    | NoDifferentiableArgs
+    | ArgType of string * UnsizedType.t
+    | FnNotFound of string
+    | FnNotUserDefined of string
+    | FnSignature of string * (UnsizedType.autodifftype * UnsizedType.t) list
+    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
+    | FnSuffix of string
+    | FnHasAnnotation of string * string
+    | FnNoBody of string
+end
+
 val to_grace :
   ?printed_filename:string -> ?code:string -> t -> 'a Grace.Diagnostic.t
 
@@ -286,3 +307,4 @@ val duplicate_arg_names : Location_span.t -> Ast.identifier -> t
 val incompatible_return_types : Location_span.t -> Ast.incomplete -> t
 val stdlib_error : Location_span.t -> StdlibError.t -> t
 val vjp_error : Location_span.t -> VjpError.t -> t
+val grad_error : Location_span.t -> GradError.t -> t
