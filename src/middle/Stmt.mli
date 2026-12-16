@@ -40,6 +40,28 @@ module Pattern : sig
     -> 'a
     -> ('b, 'c) t
     -> 'a * ('b, 'd) t
+
+  val map_chain :
+       view:('n -> ('a, 'b) t)
+    -> node:('b -> 'n)
+    -> ?leaf:('n -> ('a, 'b) t -> 'd)
+    -> ?block:('d -> ('c, 'd) t)
+    -> finish:('n -> ('c, 'd) t -> 'd)
+    -> ('a -> 'c)
+    -> ('b -> 'd)
+    -> 'n
+    -> 'd
+  (** [map_chain ~view ~node ~finish f g n] computes [g (n)] for a recursive map
+      [g] that takes each node [n] to [finish n (map f g (view n))], where
+      [node] gives the node of a substatement. It calls [node], [view],
+      [finish], [f] and [g] in the same order as that recursion, but it walks
+      down a chain of else branches and one-statement blocks with a loop, so
+      that an else-if chain of any length needs no more stack than one if-else.
+
+      A map that treats some statements differently passes [leaf], which maps
+      the last statement of the chain from its view instead, and [block], which
+      builds a Block from its one mapped statement instead of [Block [mapped]].
+  *)
 end
 
 (** The "two-level" type for statements in the MIR. This corresponds to what the

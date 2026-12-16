@@ -29,6 +29,14 @@ let rec change_kwrds_stmts s =
           { e with
             loopvar= add_prefix_to_kwrds e.loopvar
           ; body= change_kwrds_stmts e.body }
+    | IfElse (_, _, Some _) | Block [_] | SList [_] ->
+        (map_chain
+           ~view:(fun (s : _ Stmt.t) -> s.pattern)
+           ~node:Fun.id
+           ~leaf:(fun s _ -> change_kwrds_stmts s)
+           ~finish:(fun s pattern -> {s with pattern})
+           Fun.id change_kwrds_stmts s)
+          .pattern
     | x -> map Fun.id change_kwrds_stmts x in
   {s with pattern}
 
@@ -330,7 +338,7 @@ let escape_name str =
     such a way that we can insert a location update before. The blocks make sure
     that the program with the inserted location update is still well-formed C++
     though. *)
-let rec ensure_body_in_block (Stmt.{pattern; _} as stmt) =
+let rec ensure_body_in_block stmt =
   let in_block stmt =
     let pattern =
       Stmt.(
@@ -343,10 +351,12 @@ let rec ensure_body_in_block (Stmt.{pattern; _} as stmt) =
       match pattern with
       | IfElse (_, _, _) | While (_, _) | For _ -> map Fun.id in_block pattern
       | _ -> pattern) in
-  let pattern =
-    ensure_body_in_block_base
-      Stmt.(Pattern.map Fun.id ensure_body_in_block pattern) in
-  {stmt with pattern}
+  Stmt.Pattern.map_chain
+    ~view:(fun (s : _ Stmt.t) -> s.pattern)
+    ~node:Fun.id
+    ~finish:(fun s pattern ->
+      {s with pattern= ensure_body_in_block_base pattern})
+    Fun.id ensure_body_in_block stmt
 
 let rec flatten_slists_list ls =
   let flatten_slist stmt =
@@ -355,6 +365,15 @@ let rec flatten_slists_list ls =
     let pattern =
       Stmt.(
         match stmt.pattern with
+        | IfElse (_, _, Some _) | Block [_] | SList [_] ->
+            (Pattern.map_chain
+               ~view:(fun (s : _ Stmt.t) -> s.pattern)
+               ~node:Fun.id
+               ~leaf:(fun s _ -> flatten_slists_stmt s)
+               ~block:(fun mapped -> Block (flatten_slist mapped))
+               ~finish:(fun s pattern -> {s with pattern})
+               Fun.id flatten_slists_stmt stmt)
+              .pattern
         | Block ls ->
             Pattern.Block
               (List.concat_map

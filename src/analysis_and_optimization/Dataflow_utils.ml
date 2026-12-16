@@ -12,14 +12,57 @@ let merge_set_maps (module M : Map.S) m1 m2 =
 (** See interface file *)
 let build_statement_map extract metadata stmt =
   let rec build_statement_map_rec next_label map stmt =
+    build_node next_label map stmt (extract stmt)
+  (* [pattern] is [extract stmt], which is called once per statement. *)
+  and build_node next_label map stmt pattern =
     let this_label = next_label in
     let next_label' = next_label + 1 in
     let f (label, map) stmt = build_statement_map_rec label map stmt in
-    let (next_label'', map), built =
-      fwd_traverse_statement (extract stmt) ~init:(next_label', map) ~f in
-    ( ( next_label''
-      , LabelMap.add map ~key:this_label ~data:(built, metadata stmt) )
-    , this_label ) in
+    match pattern with
+    | Stmt.Pattern.(IfElse (_, _, Some _) | Block [_] | SList [_]) ->
+        build_chain this_label (next_label', map) stmt pattern
+    | pattern ->
+        let (next_label'', map), built =
+          fwd_traverse_statement pattern ~init:(next_label', map) ~f in
+        ( ( next_label''
+          , LabelMap.add map ~key:this_label ~data:(built, metadata stmt) )
+        , this_label )
+  (* An else-if chain nests each IfElse in the else branch of the one before it,
+     and a one-statement Block or SList nests its statement. Walk such a chain
+     with a loop rather than recursion. Statements get the same labels, and each
+     one is added to the map after its substatements, as the recursion does. *)
+  and build_chain this_label (next_label, map) stmt pattern =
+    let rec descend this_label (next_label, map) stmt pattern links =
+      let next, (next_label, map), links =
+        match pattern with
+        | Stmt.Pattern.IfElse (_, then_s, Some else_s) ->
+            let state, then_label =
+              build_statement_map_rec next_label map then_s in
+            (else_s, state, (this_label, stmt, pattern, then_label) :: links)
+        | Block [next] | SList [next] ->
+            (next, (next_label, map), (this_label, stmt, pattern, 0) :: links)
+        | _ -> Common.ICE.internal_error "Not a statement chain" in
+      match extract next with
+      | Stmt.Pattern.(IfElse (_, _, Some _) | Block [_] | SList [_]) as
+        next_pattern ->
+          descend next_label (next_label + 1, map) next next_pattern links
+      | next_pattern ->
+          let state, label = build_node next_label map next next_pattern in
+          (state, label, links) in
+    let (next_label, map), innermost, links =
+      descend this_label (next_label, map) stmt pattern [] in
+    let map, label =
+      List.fold_left links ~init:(map, innermost)
+        ~f:(fun (map, child) (label, stmt, pattern, then_label) ->
+          let built : (_, label) Stmt.Pattern.t =
+            match pattern with
+            | Stmt.Pattern.IfElse (pred, _, _) ->
+                IfElse (pred, then_label, Some child)
+            | Block _ -> Block [child]
+            | _ -> SList [child] in
+          (LabelMap.add map ~key:label ~data:(built, metadata stmt), label))
+    in
+    ((next_label, map), label) in
   let (_, map), _ = build_statement_map_rec 1 LabelMap.empty stmt in
   map
 
@@ -28,10 +71,13 @@ let build_statement_map extract metadata stmt =
 
 (** See interface file *)
 let rec build_recursive_statement rebuild statement_map label =
-  let stmt_ints, meta = LabelMap.find label statement_map in
-  let build_stmt = build_recursive_statement rebuild statement_map in
-  let stmt = Stmt.Pattern.map Fun.id build_stmt stmt_ints in
-  rebuild stmt meta
+  Stmt.Pattern.map_chain
+    ~view:(fun (stmt_ints, _) -> stmt_ints)
+    ~node:(fun label -> LabelMap.find label statement_map)
+    ~finish:(fun (_, meta) stmt -> rebuild stmt meta)
+    Fun.id
+    (build_recursive_statement rebuild statement_map)
+    (LabelMap.find label statement_map)
 
 (** Represents the state required to build control flow information during an
     MIR traversal, where
@@ -77,10 +123,9 @@ let is_ctrl_flow pattern =
     bookkeeping. *)
 let build_cf_graphs ?(flatten_loops = false) ?(blocks_after_body = true)
     statement_map =
-  let rec build_cf_graph_rec (cf_parent : label option)
-      ((in_state, in_map) : cf_state * cf_edges LabelMap.t) (label : label) :
-      cf_state * cf_edges LabelMap.t =
-    let stmt, _ = LabelMap.find label statement_map in
+  (* What a statement passes down to its substatements: their control-flow
+     parent and the state that they start from. *)
+  let enter cf_parent in_state label stmt =
     (* Only control flow nodes should pass themselves down as parents *)
     let child_cf = if is_ctrl_flow stmt then Some label else cf_parent in
     (* This node is the parent of substatements, unless this is a Block, which
@@ -90,28 +135,74 @@ let build_cf_graphs ?(flatten_loops = false) ?(blocks_after_body = true)
       | (Block _ | Profile _) when blocks_after_body -> in_state.exits
       | _ -> Set.Poly.singleton label in
     (* The accumulated state after traversing substatements *)
-    let child_init = {in_state with exits= substmt_preds} in
-    let substmt_state_unlooped, substmt_map =
-      match stmt with
-      | IfElse (_, then_s, else_s_opt) ->
-          let then_state, after_then_map =
-            build_cf_graph_rec child_cf (child_init, in_map) then_s in
-          Option.value_map else_s_opt
-            ~default:(join_cf_states then_state child_init, after_then_map)
-            ~f:(fun else_s ->
-              (* The control-flow state starts from the same point on both
-                 branches. The graph map is only an accumulator of uniquely
-                 labelled nodes, so carry it through the branches instead of
-                 persistently unioning two maps that share the whole prefix. *)
-              let else_state, after_both_map =
-                build_cf_graph_rec child_cf (child_init, after_then_map) else_s
-              in
-              (join_cf_states then_state else_state, after_both_map))
-      | _ ->
-          fst
-            (fwd_traverse_statement stmt ~init:(child_init, in_map)
-               ~f:(fun state child ->
-                 (build_cf_graph_rec child_cf state child, ()))) in
+    (child_cf, {in_state with exits= substmt_preds}) in
+  let rec build_cf_graph_rec (cf_parent : label option)
+      ((in_state, in_map) : cf_state * cf_edges LabelMap.t) (label : label) :
+      cf_state * cf_edges LabelMap.t =
+    let stmt, _ = LabelMap.find label statement_map in
+    match stmt with
+    | Stmt.Pattern.(IfElse (_, _, Some _) | Block [_] | SList [_]) ->
+        build_cf_chain cf_parent (in_state, in_map) label stmt
+    | _ ->
+        let child_cf, child_init = enter cf_parent in_state label stmt in
+        leave cf_parent in_state label stmt
+          (match stmt with
+          | IfElse (_, then_s, else_s_opt) ->
+              let then_state, after_then_map =
+                build_cf_graph_rec child_cf (child_init, in_map) then_s in
+              Option.value_map else_s_opt
+                ~default:(join_cf_states then_state child_init, after_then_map)
+                ~f:(fun else_s ->
+                  (* The control-flow state starts from the same point on both
+                     branches. The graph map is only an accumulator of uniquely
+                     labelled nodes, so carry it through the branches instead of
+                     persistently unioning two maps that share the whole
+                     prefix. *)
+                  let else_state, after_both_map =
+                    build_cf_graph_rec child_cf
+                      (child_init, after_then_map)
+                      else_s in
+                  (join_cf_states then_state else_state, after_both_map))
+          | _ ->
+              fst
+                (fwd_traverse_statement stmt ~init:(child_init, in_map)
+                   ~f:(fun state child ->
+                     (build_cf_graph_rec child_cf state child, ()))))
+  (* An else-if chain nests each IfElse in the else branch of the one before it,
+     and a one-statement Block or SList nests its statement. Walk such a chain
+     with a loop rather than recursion: enter each statement on the way down,
+     and leave them on the way back up, innermost first. *)
+  and build_cf_chain cf_parent (in_state, in_map) label stmt =
+    let rec descend cf_parent (in_state, in_map) label stmt links =
+      let child_cf, child_init = enter cf_parent in_state label stmt in
+      let next, child_map, then_state =
+        match stmt with
+        | Stmt.Pattern.IfElse (_, then_s, Some else_s) ->
+            let then_state, after_then_map =
+              build_cf_graph_rec child_cf (child_init, in_map) then_s in
+            (else_s, after_then_map, Some then_state)
+        | Block [next] | SList [next] -> (next, in_map, None)
+        | _ -> Common.ICE.internal_error "Not a statement chain" in
+      let links = (cf_parent, in_state, label, stmt, then_state) :: links in
+      let next_stmt, _ = LabelMap.find next statement_map in
+      match next_stmt with
+      | Stmt.Pattern.(IfElse (_, _, Some _) | Block [_] | SList [_]) ->
+          descend child_cf (child_init, child_map) next next_stmt links
+      | _ -> (build_cf_graph_rec child_cf (child_init, child_map) next, links)
+    in
+    let innermost, links = descend cf_parent (in_state, in_map) label stmt [] in
+    List.fold_left links ~init:innermost
+      ~f:(fun
+          (child_state, map) (cf_parent, in_state, label, stmt, then_state) ->
+        let substmt_state =
+          match then_state with
+          | Some then_state -> join_cf_states then_state child_state
+          | None -> child_state in
+        leave cf_parent in_state label stmt (substmt_state, map))
+  (* The state after a statement, and its edges added to the map, from the state
+     after its substatements. *)
+  and leave cf_parent in_state label stmt (substmt_state_unlooped, substmt_map)
+      =
     (* If the statement is a loop, we need to include the loop body exits as
        predecessors of the loop *)
     let substmt_state, predecessors =

@@ -194,12 +194,20 @@ let map_rec_expr_state f state e =
   (e, state)
 
 let rec map_rec_stmt_loc f stmt =
-  let recurse = map_rec_stmt_loc f in
-  Stmt.{stmt with pattern= f (Pattern.map Fun.id recurse stmt.pattern)}
+  Stmt.Pattern.map_chain
+    ~view:(fun (s : _ Stmt.t) -> s.pattern)
+    ~node:Fun.id
+    ~finish:(fun s pattern -> Stmt.{s with pattern= f pattern})
+    Fun.id (map_rec_stmt_loc f) stmt
 
 let rec top_down_map_rec_stmt_loc f stmt =
-  let recurse = top_down_map_rec_stmt_loc f in
-  Stmt.{stmt with pattern= Pattern.map Fun.id recurse (f stmt.pattern)}
+  Stmt.Pattern.map_chain
+    ~view:(fun (s : _ Stmt.t) -> f s.pattern)
+    ~node:Fun.id
+    ~finish:(fun s pattern -> Stmt.{s with pattern})
+    Fun.id
+    (top_down_map_rec_stmt_loc f)
+    stmt
 
 let map_rec_state_stmt_loc f state stmt =
   let cur_state = ref state in
@@ -212,14 +220,17 @@ let map_rec_state_stmt_loc f state stmt =
   (stmt, state)
 
 let map_rec_stmt_loc_num flowgraph_to_mir f s =
-  let rec map_rec_stmt_loc_num' (cur_node : int)
-      (stmt : Stmt.Located.Non_recursive.t) =
-    let find_node i = LabelMap.find i flowgraph_to_mir in
-    let recurse i = map_rec_stmt_loc_num' i (find_node i) in
-    Stmt.
-      { pattern= f cur_node (Pattern.map Fun.id recurse stmt.pattern)
-      ; meta= stmt.meta } in
-  map_rec_stmt_loc_num' 1 s
+  let find_node i = LabelMap.find i flowgraph_to_mir in
+  let rec map_rec_stmt_loc_num' (cur_node, (stmt : Stmt.Located.Non_recursive.t))
+      =
+    Stmt.Pattern.map_chain
+      ~view:(fun (_, (s : Stmt.Located.Non_recursive.t)) -> s.pattern)
+      ~node:(fun i -> (i, find_node i))
+      ~finish:(fun (i, (s : Stmt.Located.Non_recursive.t)) pattern ->
+        Stmt.{pattern= f i pattern; meta= s.meta})
+      Fun.id recurse (cur_node, stmt)
+  and recurse i = map_rec_stmt_loc_num' (i, find_node i) in
+  map_rec_stmt_loc_num' (1, s)
 
 let stmt_loc_of_stmt_loc_num flowgraph_to_mir s =
   map_rec_stmt_loc_num flowgraph_to_mir (fun _ s' -> s') s

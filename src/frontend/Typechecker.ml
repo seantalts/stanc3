@@ -2705,7 +2705,7 @@ let check_functions_block ~allow_undefined_functions tenv stmts_opt =
 let verify_correctness_invariant (ast : untyped_program)
     (decorated_ast : typed_program) =
   let detyped = untyped_program_of_typed_program decorated_ast in
-  if compare_untyped_program ast detyped = 0 then ()
+  if equal_untyped_program ast detyped then ()
   else
     Common.ICE.internal_errorf
       "Type checked AST does not match original AST.@\n%s@\n%s"
