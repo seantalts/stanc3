@@ -227,21 +227,23 @@ let new_bot (type p) (module L : LATTICE_NO_BOT with type properties = p) =
 (** The lattice (without bottom) of partial functions, ordered under inverse
     graph inclusion, with intersection *)
 let dual_partial_function_lattice (type cv)
-    (module Dom : TOTALTYPE with type vals = string)
     (module Codom : TYPE with type vals = cv) =
   (module struct
     type properties = Codom.vals String.Map.t
 
+    (* Physically equal maps and values are common, because the transfer
+       functions return their input when a statement changes nothing, and
+       structural equality would still compare every expression in full. *)
+    let mem_binding m key data =
+      match String.Map.find_opt key m with
+      | Some d -> d == data || d = data
+      | None -> false
+
     (* intersection *)
     let lub s1 s2 =
-      let f key data = String.Map.find_opt key s2 = Some data in
-      String.Map.filter ~f s1
+      if s1 == s2 then s1 else String.Map.filter ~f:(mem_binding s2) s1
 
-    let leq s1 s2 =
-      String.Map.for_all
-        ~f:(fun key data -> String.Map.find_opt key s1 = Some data)
-        s2
-
+    let leq s1 s2 = s1 == s2 || String.Map.for_all ~f:(mem_binding s1) s2
     let initial = String.Map.empty
   end : LATTICE_NO_BOT
     with type properties = cv String.Map.t)
@@ -249,9 +251,8 @@ let dual_partial_function_lattice (type cv)
 (** The lattice of partial functions, where we add a fresh bottom element, to
     represent an inconsistent combination of functions *)
 let dual_partial_function_lattice_with_bot (type cv)
-    (module Dom : TOTALTYPE with type vals = string)
     (module Codom : TYPE with type vals = cv) =
-  new_bot (dual_partial_function_lattice (module Dom) (module Codom))
+  new_bot (dual_partial_function_lattice (module Codom))
 
 (** A dual powerset lattice, where we set the initial set to be empty *)
 let dual_powerset_lattice_empty_initial (type v)
@@ -532,7 +533,7 @@ let live_variables_transfer (never_kill : string Set.Poly.t)
     type labels = int
     type properties = string Set.Poly.t
 
-    let transfer_function l p =
+    let gen_kill_of_label l =
       let mir_node = (LabelMap.find l flowgraph_to_mir).pattern in
       let gen = top_free_vars_stmt flowgraph_to_mir mir_node in
       let kill =
@@ -549,9 +550,21 @@ let live_variables_transfer (never_kill : string Set.Poly.t)
          |Profile _ | Block _ | SList _
          |Assignment (_, _, _) ->
             Set.Poly.empty in
-      transfer_gen_kill p
-        (Set.Poly.diff gen never_kill)
-        (Set.Poly.diff kill never_kill)
+      (Set.Poly.diff gen never_kill, Set.Poly.diff kill never_kill)
+
+    (* The gen and kill sets depend only on the node, and the analysis visits
+       each node at least twice. *)
+    let gen_kill = Hashtbl.create (LabelMap.cardinal flowgraph_to_mir)
+
+    let transfer_function l p =
+      let gen, kill =
+        match Hashtbl.find_opt gen_kill l with
+        | Some sets -> sets
+        | None ->
+            let sets = gen_kill_of_label l in
+            Hashtbl.add gen_kill ~key:l ~data:sets;
+            sets in
+      transfer_gen_kill p gen kill
   end : TRANSFER_FUNCTION
     with type labels = int
      and type properties = string Set.Poly.t)
@@ -817,11 +830,21 @@ let minimal_variables_fwd_transfer
     starts from its initial nodes. Nodes that search does not reach come first,
     as they can flow into reachable nodes but not the other way around. *)
 let reverse_postorder (module F : FLOWGRAPH with type labels = int) =
-  let visited = Hashtbl.create (LabelMap.cardinal F.successors) in
+  (* Every visited node is a key of [F.successors], so its least and greatest
+     keys bound an array of flags. *)
+  let lo, hi =
+    match
+      ( LabelMap.min_binding_opt F.successors
+      , LabelMap.max_binding_opt F.successors )
+    with
+    | Some (lo, _), Some (hi, _) -> (lo, hi)
+    | _ -> (0, -1) in
+  let seen = Array.make (hi - lo + 1) false in
+  let visited l = seen.(l - lo) in
   let postorder = ref [] in
   let visit root =
-    if not (Hashtbl.mem visited root) then (
-      Hashtbl.add visited ~key:root ~data:();
+    if not (visited root) then (
+      seen.(root - lo) <- true;
       let stack = Stack.create () in
       Stack.push
         (root, Set.Poly.to_list (LabelMap.find root F.successors))
@@ -831,8 +854,8 @@ let reverse_postorder (module F : FLOWGRAPH with type labels = int) =
         | l, [] -> postorder := l :: !postorder
         | l, succ :: rest ->
             Stack.push (l, rest) stack;
-            if not (Hashtbl.mem visited succ) then (
-              Hashtbl.add visited ~key:succ ~data:();
+            if not (visited succ) then (
+              seen.(succ - lo) <- true;
               Stack.push
                 (succ, Set.Poly.to_list (LabelMap.find succ F.successors))
                 stack)
@@ -861,14 +884,17 @@ let monotone_framework (type p) (module F : FLOWGRAPH with type labels = int)
       (* STEP 1: initialize data structures *)
       let order = reverse_postorder (module F) in
       let n = Array.length order in
-      let position = Hashtbl.create n in
-      Array.iteri order ~f:(fun i l -> Hashtbl.add position ~key:l ~data:i);
-      let analysis_in = Hashtbl.create n in
-      LabelMap.iter
-        ~f:(fun ~key:l ~data:_ ->
-          Hashtbl.add analysis_in ~key:l
-            ~data:(if Set.Poly.mem l F.initials then L.initial else L.bottom))
-        F.successors;
+      (* Labels are small integers, so arrays indexed by a node's position in
+         [order] replace hash tables keyed by label: polymorphic hashing is most
+         of the cost of a table lookup in JavaScript. *)
+      let lo = Array.fold_left order ~init:0 ~f:Int.min in
+      let hi = Array.fold_left order ~init:0 ~f:Int.max in
+      let position = Array.make (hi - lo + 1) (-1) in
+      Array.iteri order ~f:(fun i l -> position.(l - lo) <- i);
+      let position l = position.(l - lo) in
+      let analysis_in =
+        Array.map order ~f:(fun l ->
+            if Set.Poly.mem l F.initials then L.initial else L.bottom) in
       (* The worklist holds node positions in [order], so that a node's
          predecessors are processed before it wherever the graph allows.
          Processing nodes in an arbitrary order instead can propagate a change
@@ -880,50 +906,23 @@ let monotone_framework (type p) (module F : FLOWGRAPH with type labels = int)
         let i = Worklist.min_elt !worklist in
         worklist := Worklist.remove i !worklist;
         let l = order.(i) in
-        let analysis_out_l =
-          T.transfer_function l (Hashtbl.find analysis_in l) in
+        let analysis_out_l = T.transfer_function l analysis_in.(i) in
         Set.Poly.iter (LabelMap.find l F.successors) ~f:(fun l' ->
-            let old_analysis_in_l' = Hashtbl.find analysis_in l' in
+            let i' = position l' in
+            let old_analysis_in_l' = analysis_in.(i') in
             if not (L.leq analysis_out_l old_analysis_in_l') then (
-              Hashtbl.add analysis_in ~key:l'
-                ~data:(L.lub old_analysis_in_l' analysis_out_l);
-              worklist := Worklist.add (Hashtbl.find position l') !worklist))
+              analysis_in.(i') <- L.lub old_analysis_in_l' analysis_out_l;
+              worklist := Worklist.add i' !worklist))
       done;
       (* STEP 3: present final results *)
-      let analysis_in_out =
-        LabelMap.fold ~init:LabelMap.empty
-          ~f:(fun ~key ~data:_ accum ->
-            let analysis_in_data = Hashtbl.find analysis_in key in
-            LabelMap.add accum ~key
-              ~data:
-                { entry= analysis_in_data
-                ; exit= T.transfer_function key analysis_in_data })
-          F.successors in
-      analysis_in_out
+      LabelMap.mapi F.successors ~f:(fun key _ ->
+          let analysis_in_data = analysis_in.(position key) in
+          { entry= analysis_in_data
+          ; exit= T.transfer_function key analysis_in_data })
   end : MONOTONE_FRAMEWORK
     with type properties = p)
 
-let rec declared_variables_stmt
-    (s : (Expr.Typed.t, Stmt.Located.t) Stmt.Pattern.t) =
-  match s with
-  | Decl {decl_id= x; _} -> Set.Poly.singleton x
-  | Assignment (_, _, _)
-   |TargetPE _ | JacobianPE _
-   |NRFunApp (_, _)
-   |Break | Continue | Return _ | Skip ->
-      Set.Poly.empty
-  | IfElse (_, b1, Some b2) ->
-      Set.Poly.union
-        (declared_variables_stmt b1.pattern)
-        (declared_variables_stmt b2.pattern)
-  | While (_, b) | IfElse (_, b, None) -> declared_variables_stmt b.pattern
-  | For {loopvar= s; body= b; _} ->
-      Set.Poly.add s (declared_variables_stmt b.pattern)
-  | Profile (_, l) | Block l | SList l ->
-      Set.Poly.union_list
-        (List.map ~f:(fun x -> declared_variables_stmt x.Stmt.pattern) l)
-
-let propagation_mfp (prog : Program.Typed.t)
+let propagation_mfp
     (module Flowgraph : Monotone_framework_sigs.FLOWGRAPH
       with type labels = int)
     (flowgraph_to_mir : Stmt.Located.Non_recursive.t LabelMap.t)
@@ -932,26 +931,12 @@ let propagation_mfp (prog : Program.Typed.t)
       -> (module TRANSFER_FUNCTION
             with type labels = int
              and type properties = Expr.Typed.t String.Map.t option)) =
-  let mir = LabelMap.find 1 flowgraph_to_mir in
-  let domain =
-    (module struct
-      type vals = string
-
-      let total =
-        Set.Poly.union_list
-          [ Set.Poly.of_list (List.map ~f:fst3 prog.input_vars)
-          ; Set.Poly.of_list (List.map ~f:fst3 prog.output_vars)
-          ; declared_variables_stmt
-              (stmt_loc_of_stmt_loc_num flowgraph_to_mir mir).pattern ]
-    end : TOTALTYPE
-      with type vals = string) in
   let codomain =
     (module struct
       type vals = Expr.Typed.t
     end : TYPE
       with type vals = Expr.Typed.t) in
-  let (module Lattice) =
-    dual_partial_function_lattice_with_bot domain codomain in
+  let (module Lattice) = dual_partial_function_lattice_with_bot codomain in
   let (module Transfer) = propagation_transfer flowgraph_to_mir in
   let (module Mf) =
     monotone_framework (module Flowgraph) (module Lattice) (module Transfer)
@@ -1018,12 +1003,14 @@ let globals (prog : Program.Typed.t) =
 
 (** Monotone framework instance for live_variables analysis. Expects reverse
     flowgraph. The globals of [prog] are always live, so the results leave them
-    out to keep the sets small. *)
-let live_variables_mfp (prog : Program.Typed.t)
+    out to keep the sets small. A caller that analyzes several statements of one
+    program can pass those globals as [never_kill] to compute them once. *)
+let live_variables_mfp ?never_kill (prog : Program.Typed.t)
     (module Rev_Flowgraph : Monotone_framework_sigs.FLOWGRAPH
       with type labels = int)
     (flowgraph_to_mir : Stmt.Located.Non_recursive.t LabelMap.t) =
-  let never_kill = globals prog in
+  let never_kill =
+    match never_kill with Some globals -> globals | None -> globals prog in
   let variables =
     (module struct
       type vals = string

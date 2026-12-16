@@ -199,8 +199,12 @@ let rec remove x = function
         let rr = remove x r in
         if r == rr then t else bal l v rr
 
+(* union and subset return early on physically equal arguments, which the
+   dataflow analyses pass often, as their sets share structure. union s s would
+   rebuild a tree of the same shape. *)
 let rec union s1 s2 =
   match (s1, s2) with
+  | _ when s1 == s2 -> s1
   | Empty, t2 -> t2
   | t1, Empty -> t1
   | Node {l= l1; v= v1; r= r1; h= h1}, Node {l= l2; v= v2; r= r2; h= h2} ->
@@ -282,6 +286,7 @@ let equal s1 s2 = compare s1 s2 = 0
 
 let rec subset s1 s2 =
   match (s1, s2) with
+  | _ when s1 == s2 -> true
   | Empty, _ -> true
   | _, Empty -> false
   | Node {l= l1; v= v1; r= r1}, (Node {l= l2; v= v2; r= r2} as t2) ->

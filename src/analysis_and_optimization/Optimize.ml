@@ -1287,7 +1287,7 @@ let propagation ?(subst = subst_stmt_base)
       Monotone_framework.forward_flowgraph_of_stmt stmt in
     let (module Flowgraph) = flowgraph in
     let values =
-      Monotone_framework.propagation_mfp mir
+      Monotone_framework.propagation_mfp
         (module Flowgraph)
         flowgraph_to_mir propagation_transfer in
     let propagate_stmt =
@@ -1352,7 +1352,7 @@ let dead_code_elimination (mir : Program.Typed.t) =
       Monotone_framework.inverse_flowgraph_of_stmt s in
     let (module Rev_Flowgraph) = rev_flowgraph in
     let live_variables =
-      Monotone_framework.live_variables_mfp mir
+      Monotone_framework.live_variables_mfp ~never_kill:globals mir
         (module Rev_Flowgraph)
         flowgraph_to_mir in
     let dead_code_elim_stmt_base i stmt =

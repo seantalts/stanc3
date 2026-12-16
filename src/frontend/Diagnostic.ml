@@ -18,15 +18,26 @@ let get_context code Middle.Location.{filename; included_from; _} =
           (* Or, we know we can find it in the map *)
           String.Map.find filename m)
 
+(* Tab alignment hack, c.f. https://github.com/johnyob/grace/issues/83. Every
+   range of a diagnostic asks for its file again, so the last few results are
+   kept, keyed by the physical source string. *)
+let detabbed =
+  let recent = ref [] in
+  fun code ->
+    match List.find_opt !recent ~f:(fun (raw, _) -> raw == code) with
+    | Some (_, content) -> content
+    | None ->
+        let content = String.replace_all ~sub:"\t" ~by:" " code in
+        recent := (code, content) :: List.take 3 !recent;
+        content
+
 let get_source ?printed_filename ?code loc : Source.t =
   let code = get_context code loc in
   let name =
     if Option.is_none loc.included_from then
       Option.first_some printed_filename (Some loc.filename)
     else Some loc.filename in
-  let content =
-    (* Tab alignment hack, c.f. https://github.com/johnyob/grace/issues/83 *)
-    String.replace_all ~sub:"\t" ~by:" " code in
+  let content = detabbed code in
   let source : Source.t = `String {name; content} in
   source
 
@@ -131,7 +142,46 @@ let config ppf =
   in
   {config with use_ansi}
 
-let pp ppf d = pp_diagnostic ~config:(config ppf) ?code_to_string:None ppf d
+(* Grace caches line starts in a hash table keyed by the whole source, so every
+   line lookup hashes the full text of a `String source: quadratic in practice,
+   and seconds per warning in an interpreted JavaScript engine. A `Reader is
+   keyed by its integer id. Each distinct source of [d] becomes one reader,
+   numbered by its rank under Source.compare, so readers compare exactly as the
+   strings did and Grace orders files the same way. *)
+let with_reader_sources (d : _ Diagnostic.t) =
+  let sources =
+    List.sort_uniq ~cmp:Source.compare
+      (List.map d.labels ~f:(fun (l : Diagnostic.Label.t) ->
+           Range.source l.range)) in
+  let named = function
+    | `String {Source.name= Some _; _} -> true
+    | `String {Source.name= None; _} | `File _ | `Reader _ -> false in
+  if not (List.for_all sources ~f:named) then d
+  else
+    let readers =
+      List.mapi sources ~f:(fun id source ->
+          match source with
+          | `String {Source.name; content} ->
+              let reader : Source.Reader.t =
+                { id
+                ; name
+                ; length= String.length content
+                ; unsafe_get= String.unsafe_get content } in
+              (source, `Reader reader)
+          | other -> (other, other)) in
+    let relabel (l : Diagnostic.Label.t) =
+      let start, stop = Range.split l.range in
+      let source =
+        snd
+          (List.find readers ~f:(fun (s, _) ->
+               Source.compare s (Range.source l.range) = 0)) in
+      {l with range= Range.create ~source start stop} in
+    {d with labels= List.map d.labels ~f:relabel}
 
-let pp_compact ppf =
+let pp ppf d =
+  pp_diagnostic ~config:(config ppf) ?code_to_string:None ppf
+    (with_reader_sources d)
+
+let pp_compact ppf d =
   pp_compact_diagnostic ~config:(config ppf) ?code_to_string:None ppf
+    (with_reader_sources d)
