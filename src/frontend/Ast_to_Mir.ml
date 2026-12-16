@@ -1045,9 +1045,50 @@ and trans_single_assignment smeta assign_lhs assign_rhs assign_op =
         op_to_funapp op [assignee; assign_rhs] assignee.emeta.type_ in
   [{pattern= Assignment (lhs, unindexed_type, rhs); meta= smeta}]
 
+(** A function [f] with [@grad(vg)] has no body in the source (the typechecker
+    checked that), and its body is [return vg(x_1, ..., x_k).1;]: its value is
+    the first element of the tuple that [vg] returns. *)
+let grad_fun_body (annotations : Annotation.t list) arguments
+    (body : Ast.typed_statement) =
+  match
+    ( body.stmt
+    , List.find_opt annotations ~f:(fun (a : Annotation.t) -> a.name = "grad")
+    )
+  with
+  | Ast.Skip, Some {args= [vg]; loc; _} ->
+      let args =
+        List.map arguments ~f:(fun (ad_level, type_, id) ->
+            Ast.{expr= Variable id; emeta= {loc; ad_level; type_}}) in
+      let partials =
+        List.filter_map arguments ~f:(fun (ad, ut, _) ->
+            if UnsizedType.is_discrete_type ut || UnsizedType.is_dataonlytype ad
+            then None
+            else Some ut) in
+      let ad_level =
+        Ast.expr_ad_lub args |> Option.value ~default:UnsizedType.AutoDiffable
+      in
+      let call =
+        Ast.
+          { expr= FunApp (UserDefined FnPlain, {name= vg; id_loc= loc}, args)
+          ; emeta= {loc; ad_level; type_= UTuple (UReal :: partials)} } in
+      let value =
+        Ast.
+          {expr= TupleProjection (call, 1); emeta= {loc; ad_level; type_= UReal}}
+      in
+      let complete =
+        Ast.{breaks= []; continues= false; controlflow= Complete (CReturn loc)}
+      in
+      Ast.mk_typed_statement ~loc ~flow_type:complete
+        ~stmt:
+          (Block
+             [ Ast.mk_typed_statement ~loc ~flow_type:complete
+                 ~stmt:(Return value) ])
+  | _ -> body
+
 let trans_fun_def ud_dists (ts : Ast.typed_statement) =
   match ts.stmt with
   | Ast.FunDef {returntype; funname; arguments; annotations; body; _} ->
+      let body = grad_fun_body annotations arguments body in
       [ Program.
           { fdrt= returntype
           ; fdname= funname.name

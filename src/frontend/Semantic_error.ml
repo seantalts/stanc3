@@ -1254,6 +1254,126 @@ module VjpError = struct
           quoted name quoted "@vjp"
 end
 
+module GradError = struct
+  type t =
+    | Arity of int
+    | NotIdentifier of string
+    | Duplicate of Location_span.t
+    | WithVjp of Location_span.t
+    | OnDefinition
+    | OnSuffix of string * Fun_kind.suffix
+    | NonRealReturn of UnsizedType.returntype
+    | NoDifferentiableArgs
+    | ArgType of string * UnsizedType.t
+    | FnNotFound of string
+    | FnNotUserDefined of string
+    | FnSignature of string * (UnsizedType.autodifftype * UnsizedType.t) list
+    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
+    | FnSuffix of string
+    | FnHasAnnotation of string * string
+    | FnNoBody of string
+
+  let pp_arg ppf (ad, ut) =
+    match ad with
+    | UnsizedType.DataOnly -> Fmt.pf ppf "data %a" UnsizedType.pp ut
+    | _ -> UnsizedType.pp ppf ut
+
+  let to_grace = function
+    | Arity n ->
+        make_error
+          "%a takes exactly one argument, the name of the function that \
+           returns the value and the partial derivatives, but %d were \
+           supplied."
+          quoted "@grad" n
+    | NotIdentifier s ->
+        make_error
+          "The argument of %a must be the name of a function, but found %a."
+          quoted "@grad" quoted s
+    | Duplicate prev ->
+        make_error
+          ~labels:(context prev "First @grad annotation here.")
+          "A function can have at most one %a annotation." quoted "@grad"
+    | WithVjp prev ->
+        make_error
+          ~labels:(context prev "The @vjp annotation is here.")
+          "A function cannot have both a %a and a %a annotation." quoted "@grad"
+          quoted "@vjp"
+    | OnDefinition ->
+        make_error
+          ~notes:
+            [ Message.create
+                "Declare the function without a body, for example \
+                 \"@grad(f_vg) real f(real x);\". Its value is the first \
+                 element of the tuple that the @grad function returns." ]
+          "A function with a %a annotation cannot have a body." quoted "@grad"
+    | OnSuffix (name, suffix) ->
+        let reason =
+          match suffix with
+          | Fun_kind.FnTarget -> "it can change the target with \"target +=\""
+          | FnJacobian -> "it can change the target with \"jacobian +=\""
+          | FnRng -> "it draws random numbers, which have no gradient"
+          | _ -> "it is not a plain function" in
+        make_error "%a cannot be used on %a, because %s." quoted "@grad" quoted
+          name reason
+    | NonRealReturn rt ->
+        make_error
+          "%a requires a function that returns %a, but this function returns \
+           %a."
+          quoted "@grad"
+          (expected_style UnsizedType.pp)
+          UReal
+          (actual_style UnsizedType.pp_returntype)
+          rt
+    | NoDifferentiableArgs ->
+        make_error
+          "%a requires a function with at least one differentiable (non-data, \
+           non-integer) argument."
+          quoted "@grad"
+    | ArgType (name, ut) ->
+        make_error
+          "%a supports arguments of type real, vector, row_vector, matrix or \
+           arrays of them, and int types, but argument %a has type %a."
+          quoted "@grad" quoted name
+          (actual_style UnsizedType.pp)
+          ut
+    | FnNotFound name ->
+        make_error "Function %a for %a is not defined." quoted name quoted
+          "@grad"
+    | FnNotUserDefined name ->
+        make_error "Function %a for %a must be a user-defined function." quoted
+          name quoted "@grad"
+    | FnSignature (name, args) ->
+        make_error
+          "No overload of %a has the arguments that %a expects:@ @[(%a)@]."
+          quoted name quoted "@grad"
+          Fmt.(list ~sep:comma (expected_style pp_arg))
+          args
+    | FnReturn (name, expected, found) ->
+        make_error
+          ~notes:
+            [ Message.create
+                "The first element is the value, followed by the partial \
+                 derivative with respect to each argument that is neither data \
+                 nor an integer type, in order." ]
+          "Function %a for %a must return %a but it returns %a." quoted name
+          quoted "@grad"
+          (expected_style UnsizedType.pp)
+          expected
+          (actual_style UnsizedType.pp_returntype)
+          found
+    | FnSuffix name ->
+        make_error
+          "Function %a for %a must be a plain function, without a suffix such \
+           as _lp, _rng, _lpdf or _jacobian."
+          quoted name quoted "@grad"
+    | FnHasAnnotation (name, ann) ->
+        make_error "Function %a for %a cannot have a %a annotation itself."
+          quoted name quoted "@grad" quoted ("@" ^ ann)
+    | FnNoBody name ->
+        make_error "Function %a for %a must be defined in Stan, with a body."
+          quoted name quoted "@grad"
+end
+
 type err =
   | TypeError of TypeError.t
   | IdentifierError of IdentifierError.t
@@ -1261,6 +1381,7 @@ type err =
   | StatementError of StatementError.t
   | StdlibError of StdlibError.t
   | VjpError of VjpError.t
+  | GradError of GradError.t
 
 type t = Location_span.t * err
 
@@ -1275,6 +1396,7 @@ let to_grace ?printed_filename ?code (loc, err) =
   | StatementError err -> StatementError.to_grace err
   | StdlibError err -> StdlibError.to_grace err
   | VjpError err -> VjpError.to_grace err
+  | GradError err -> GradError.to_grace err
 
 (* -- Constructors ---------------------------------------------------------- *)
 
@@ -1578,3 +1700,4 @@ let incompatible_return_types loc inc =
 
 let stdlib_error loc e = (loc, StdlibError e)
 let vjp_error loc e = (loc, VjpError e)
+let grad_error loc e = (loc, GradError e)
