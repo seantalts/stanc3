@@ -804,12 +804,35 @@ let rec trans_stmt ud_dists (declc : decl_context) (ts : Ast.typed_statement) =
   | Ast.FatalError ps ->
       NRFunApp (CompilerInternal FnFatalError, trans_printables smeta ps)
       |> swrap
-  | Ast.IfThenElse (cond, ifb, elseb) ->
-      IfElse
-        ( trans_expr cond
-        , trans_single_stmt ifb
-        , Option.map ~f:trans_single_stmt elseb )
-      |> swrap
+  | Ast.IfThenElse _ ->
+      (* An else-if chain nests each IfThenElse in the else branch of the one
+         before it. Walk down the chain with a loop, then translate it from the
+         last branch up, in the order of the recursive form: the else branch,
+         then the then branch, then the condition. A long chain then needs no
+         more stack than one if-else. *)
+      let rec descend (s : Ast.typed_statement) outer =
+        match s.stmt with
+        | Ast.IfThenElse (cond, ifb, Some ({stmt= Ast.IfThenElse _; _} as next))
+          ->
+            descend next ((s.smeta.loc, cond, ifb) :: outer)
+        | Ast.IfThenElse (cond, ifb, elseb) ->
+            (s.smeta.loc, cond, ifb, elseb, outer)
+        | _ ->
+            Common.ICE.internal_error "Expected an if-else statement"
+            [@coverage off] in
+      (* A branch that translates to several statements becomes an SList located
+         at its own if-else, as in trans_single_stmt. *)
+      let single meta s =
+        match trans_stmt s with [s] -> s | s -> Stmt.{pattern= SList s; meta}
+      in
+      let meta, cond, ifb, elseb, outer = descend ts [] in
+      let last =
+        let elseb = Option.map ~f:(single meta) elseb in
+        let ifb = single meta ifb in
+        Stmt.{meta; pattern= IfElse (trans_expr cond, ifb, elseb)} in
+      [ List.fold_left outer ~init:last ~f:(fun elseb (meta, cond, ifb) ->
+            let ifb = single meta ifb in
+            Stmt.{meta; pattern= IfElse (trans_expr cond, ifb, Some elseb)}) ]
   | Ast.While (cond, body) ->
       While (trans_expr cond, trans_single_stmt body) |> swrap
   | Ast.For {loop_variable; lower_bound; upper_bound; loop_body} ->

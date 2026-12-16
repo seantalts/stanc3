@@ -319,12 +319,38 @@ let rec untyped_lvalue_of_typed_lvalue_pack :
 
 (** Forgetful function from typed to untyped statements *)
 let rec untyped_statement_of_typed_statement {stmt; smeta} =
-  { stmt=
-      map_statement untyped_expression_of_typed_expression
-        untyped_statement_of_typed_statement untyped_lvalue_of_typed_lvalue
-        (fun _ -> ())
-        stmt
-  ; smeta= {loc= smeta.loc} }
+  match stmt with
+  | IfThenElse (_, _, Some _) ->
+      (* An else-if chain nests each IfThenElse in the else branch of the one
+         before it. Walk down it with a loop and rebuild it from the last branch
+         up, so that a long chain needs no more stack than one if-else. *)
+      let rec descend ({stmt; smeta} : typed_statement) outer =
+        match stmt with
+        | IfThenElse (cond, ifb, Some next) ->
+            descend next ((cond, ifb, smeta.loc) :: outer)
+        | _ ->
+            ( { stmt=
+                  map_statement untyped_expression_of_typed_expression
+                    untyped_statement_of_typed_statement
+                    untyped_lvalue_of_typed_lvalue
+                    (fun _ -> ())
+                    stmt
+              ; smeta= {loc= smeta.loc} }
+            , outer ) in
+      let last, outer = descend {stmt; smeta} [] in
+      List.fold_left outer ~init:last ~f:(fun elseb (cond, ifb, loc) ->
+          let ifb = untyped_statement_of_typed_statement ifb in
+          { stmt=
+              IfThenElse
+                (untyped_expression_of_typed_expression cond, ifb, Some elseb)
+          ; smeta= {loc} })
+  | _ ->
+      { stmt=
+          map_statement untyped_expression_of_typed_expression
+            untyped_statement_of_typed_statement untyped_lvalue_of_typed_lvalue
+            (fun _ -> ())
+            stmt
+      ; smeta= {loc= smeta.loc} }
 
 (** Forgetful function from typed to untyped programs *)
 let untyped_program_of_typed_program : typed_program -> untyped_program =
@@ -342,6 +368,44 @@ let fold_statement f g h acc s = fold_statement f g h Fun.const acc s
 let map_expression f e = map_expression f Fun.id Fun.id e
 let map_lval_with f lval = map_lval_with f Fun.id lval
 let map_statement f g h s = map_statement f g h Fun.id s
+
+(** [compare_untyped_program a b = 0], found from a worklist of statement pairs
+    rather than by recursion, since an else-if chain nests one statement per
+    branch. Each pair is compared as [compare_untyped_statement] does, except
+    for its substatements, which join the worklist. *)
+let equal_untyped_program (a : untyped_program) (b : untyped_program) =
+  let ignore_statements _ _ = 0 in
+  let statements p =
+    let found = ref [] in
+    ignore
+      (map_program
+         (fun s ->
+           found := s :: !found;
+           s)
+         p);
+    !found in
+  let substatements (s : untyped_statement) =
+    fold_statement
+      (fun acc _ -> acc)
+      (fun acc s -> s :: acc)
+      (fun acc _ -> acc)
+      [] s.stmt in
+  let rec equal_pairs = function
+    | [] -> true
+    | ((x : untyped_statement), (y : untyped_statement)) :: rest ->
+        compare_statement compare_untyped_expression ignore_statements
+          compare_untyped_lval
+          (fun () () -> 0)
+          x.stmt y.stmt
+        = 0
+        && compare_located_meta x.smeta y.smeta = 0
+        (* Equal shapes have as many substatements. *)
+        && equal_pairs
+             (List.rev_append
+                (List.combine (substatements x) (substatements y))
+                rest) in
+  compare_program ignore_statements a b = 0
+  && equal_pairs (List.combine (statements a) (statements b))
 
 let mk_typed_expression ~expr ~loc ~type_ ~ad_level =
   {expr; emeta= {loc; type_; ad_level}}

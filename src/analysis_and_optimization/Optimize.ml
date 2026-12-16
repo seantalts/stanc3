@@ -1139,6 +1139,13 @@ let rec vectorize_stmt : Stmt.Located.t -> Stmt.Located.t = function
     when can_duplicate_expr lower && can_duplicate_expr upper ->
       let loop_info, body = vectorize_stmt_inner (loop_init lower upper) body in
       vectorized_for meta loop_info loopvar lower upper body
+  | {pattern= IfElse (_, _, Some _) | Block [_] | SList [_]; _} as stmt ->
+      Stmt.Pattern.map_chain
+        ~view:(fun (s : Stmt.Located.t) -> s.pattern)
+        ~node:Fun.id
+        ~leaf:(fun s _ -> vectorize_stmt s)
+        ~finish:(fun s pattern -> {s with pattern})
+        Fun.id vectorize_stmt stmt
   | {pattern; meta} ->
       {pattern= Stmt.Pattern.map Fun.id vectorize_stmt pattern; meta}
 

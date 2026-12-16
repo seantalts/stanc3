@@ -62,6 +62,38 @@ module Pattern = struct
         let acc, stmts = List.fold_left_map ~f:f_stmt ~init:acc stmts in
         (acc, SList stmts)
 
+  (* A chain link is a statement with one substatement at its end: an IfElse
+     with an else branch, which an else-if chain nests once per branch, or a
+     Block or SList of one statement. *)
+  type ('a, 'b) link = Else of 'a * 'b | Only_in_block | Only_in_slist
+
+  let map_chain ~view ~node ?leaf ?(block = fun mapped -> Block [mapped])
+      ~finish f g root =
+    let leaf =
+      match leaf with
+      | Some leaf -> leaf
+      | None -> fun n pattern -> finish n (map f g pattern) in
+    let rec descend n links =
+      match view n with
+      | IfElse (cond, thn, Some next) ->
+          descend (node next) ((n, Else (cond, thn)) :: links)
+      | Block [next] -> descend (node next) ((n, Only_in_block) :: links)
+      | SList [next] -> descend (node next) ((n, Only_in_slist) :: links)
+      | pattern -> (leaf n pattern, links) in
+    let innermost, links = descend root [] in
+    (* [map] evaluates an IfElse's parts from last to first: the else branch,
+       then the then branch, then the condition. *)
+    List.fold_left links ~init:innermost ~f:(fun mapped (n, link) ->
+        let pattern =
+          match link with
+          | Else (cond, thn) ->
+              let thn = g thn in
+              let cond = f cond in
+              IfElse (cond, thn, Some mapped)
+          | Only_in_block -> block mapped
+          | Only_in_slist -> SList [mapped] in
+        finish n pattern)
+
   let rec pp_lvalue pp_e ppf (lbase, idcs) =
     match lbase with
     | LVariable v -> Fmt.pf ppf "%s%a" v (Index.pp_indices pp_e) idcs
@@ -119,12 +151,12 @@ include Fixed
 let rec pp ppf {pattern; meta= _} = Pattern.pp Expr.pp pp ppf pattern
 
 let rec rewrite_bottom_up ~f ~g t =
-  g
-    { t with
-      pattern=
-        Pattern.map
-          (Expr.rewrite_bottom_up ~f)
-          (rewrite_bottom_up ~f ~g) t.pattern }
+  Pattern.map_chain
+    ~view:(fun t -> t.pattern)
+    ~node:Fun.id
+    ~finish:(fun t pattern -> g {t with pattern})
+    (Expr.rewrite_bottom_up ~f)
+    (rewrite_bottom_up ~f ~g) t
 
 (** Statements with location information and types for contained expressions *)
 module Located = struct
