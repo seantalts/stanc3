@@ -67,6 +67,29 @@ type string_helper =
    on every call. *)
 let string_helpers : string_helper String.Map.t ref = ref String.Map.empty
 
+(** How a call of a [@vectorize] function with container arguments combines
+    the values of the elements: a density ([_lpdf], [_lpmf], [_lcdf] or
+    [_lccdf]) sums them, and any other function returns them in the shape of
+    the containers. *)
+type vectorize_kind = VectorizeSum | VectorizeBroadcast
+
+(* The [@vectorize] functions of the program being checked, by name, with the
+   location of the annotation. [check_program] resets this on every call. *)
+let vectorized_fns : (vectorize_kind * Location_span.t) String.Map.t ref =
+  ref String.Map.empty
+
+(* The [@vectorize] functions that a call passes containers to. Only stanli
+   runs such a call, so the C++ backend refuses the program
+   ([vectorized_calls]). [check_program] resets this on every call. *)
+let vectorized_called : String.Set.t ref = ref String.Set.empty
+
+let vectorized_calls () =
+  String.Set.elements !vectorized_called
+  |> List.filter_map ~f:(fun name ->
+      Option.map
+        (String.Map.find_opt name !vectorized_fns)
+        ~f:(fun (_, loc) -> (loc, name)))
+
 (* The typed stdlib intrinsics that [--stdlib] adds, besides the polymorphic
    [include_summand]. *)
 let include_summand = "include_summand"
@@ -94,7 +117,83 @@ let add_stdlib_intrinsics tenv =
     first: if one of them accepts the arguments, the call goes to it, even when
     a Stan Math signature would need fewer promotions. Otherwise all signatures
     are considered as usual. *)
-let matching_function tenv name args =
+let rec matching_function tenv name args =
+  match matching_function_exact tenv name args with
+  | SignatureMismatch.SignatureErrors _ as errors ->
+      Option.value (vectorized_match tenv name args) ~default:errors
+  | m -> m
+
+(** A call of a [@vectorize] function [f] whose arguments [f]'s signature does
+    not take, but which pass a container where [f] takes a scalar. [f] runs on
+    the elements, as Stan's own vectorized functions do:
+    - a density takes a 1-dimensional container (vector, row_vector or array)
+      of the scalar type, and the result is the sum of the values;
+    - any other function takes containers of one shape (vectors, row vectors,
+      matrices, or arrays of one of these or of scalars, int and real alike),
+      and the result has that shape with real elements.
+    The scalars are passed to every element's call. The runtime checks that the
+    containers have the same sizes. *)
+and vectorized_match tenv name args =
+  let key = Utils.stdlib_distribution_name name in
+  match String.Map.find_opt key !vectorized_fns with
+  | None -> None
+  | Some (kind, _) -> (
+      (* the element type of an argument, and the shape of its container: the
+         number of array dimensions and the container type within them *)
+      let element (ad, ut) =
+        match ut with
+        | UnsizedType.UInt | UReal -> Some ((ad, ut), None)
+        | _ -> (
+            let inner, depth = UnsizedType.unwind_array_type ut in
+            match (kind, inner, depth) with
+            | VectorizeSum, (UVector | URowVector), 0 ->
+                Some ((ad, UnsizedType.UReal), Some (depth, inner))
+            | VectorizeSum, (UInt | UReal), 1 -> Some ((ad, inner), Some (1, inner))
+            | VectorizeBroadcast, (UVector | URowVector | UMatrix), _ ->
+                Some ((ad, UnsizedType.UReal), Some (depth, inner))
+            | VectorizeBroadcast, (UInt | UReal), d when d >= 1 ->
+                Some ((ad, inner), Some (d, UnsizedType.UReal))
+            | _ -> None) in
+      let elements = List.map args ~f:element in
+      if List.exists elements ~f:Option.is_none then None
+      else
+        let elements = List.filter_map elements ~f:Fun.id in
+        let shapes = List.filter_map elements ~f:snd in
+        let same_shape =
+          match (kind, shapes) with
+          | _, [] -> false
+          | VectorizeSum, _ -> true
+          | VectorizeBroadcast, first :: rest ->
+              List.for_all rest ~f:(fun (d, t) ->
+                  d = fst first && UnsizedType.equal t (snd first)) in
+        if not same_shape then None
+        else
+          match
+            SignatureMismatch.matching_function tenv key
+              (List.map elements ~f:fst)
+          with
+          | UniqueMatch (ReturnType UReal, fnk, promotions, loc) -> (
+              match fnk FnPlain with
+              | Ast.StanLib _ -> None
+              | UserDefined _ ->
+                  let rt =
+                    match (kind, shapes) with
+                    | VectorizeBroadcast, (depth, inner) :: _ ->
+                        UnsizedType.wind_array_type (inner, depth)
+                    | _ -> UnsizedType.UReal in
+                  (* a container keeps its type; the runtime promotes its
+                     elements *)
+                  let promotions =
+                    List.map2 elements promotions ~f:(fun (_, shape) p ->
+                        if Option.is_some shape then Promotion.NoPromotion
+                        else p) in
+                  vectorized_called := String.Set.add key !vectorized_called;
+                  Some
+                    (SignatureMismatch.UniqueMatch
+                       (UnsizedType.ReturnType rt, fnk, promotions, loc)))
+          | _ -> None)
+
+and matching_function_exact tenv name args =
   let all () = SignatureMismatch.matching_function tenv name args in
   if not !stdlib_mode then all ()
   else
@@ -2409,8 +2508,65 @@ and verify_grad_annotation tenv return_ty (id : identifier) args annotations
           if frt <> ReturnType expected_rt then
             err (FnReturn (vg, expected_rt, frt)))
 
+(** Checks a [@vectorize] annotation on a function [f]: [f] returns [real],
+    takes [int] and [real] arguments only, has one signature, and is a plain
+    function or a density ([_lpdf], [_lpmf], [_lcdf] or [_lccdf]).
+    [vectorized_match] says what a call with containers means. *)
+and verify_vectorize_annotation tenv return_ty (id : identifier) args
+    annotations =
+  match
+    List.filter annotations ~f:(fun (a : Annotation.t) -> a.name = "vectorize")
+  with
+  | [] -> ()
+  | (ann : Annotation.t) :: rest ->
+      let err e = Semantic_error.vectorize_error ann.loc e |> error in
+      (match rest with
+      | (dup : Annotation.t) :: _ ->
+          Semantic_error.vectorize_error dup.loc (Duplicate ann.loc) |> error
+      | [] -> ());
+      if not (List.is_empty ann.args) then err (Arity (List.length ann.args));
+      (match Fun_kind.suffix_from_name id.name with
+      | FnTarget ->
+          err (OnSuffix (id.name, "it can change the target with \"target +=\""))
+      | FnJacobian ->
+          err
+            (OnSuffix (id.name, "it can change the target with \"jacobian +=\""))
+      | FnRng -> err (OnSuffix (id.name, "it draws random numbers"))
+      | FnPlain | FnDist _ -> ());
+      if String.ends_with id.name ~suffix:"_cdf" then
+        err
+          (OnSuffix
+             ( id.name
+             , "a _cdf is a product over elements; vectorize its _lcdf instead"
+             ));
+      if return_ty <> UnsizedType.ReturnType UReal then
+        err (NonRealReturn return_ty);
+      if List.is_empty args then err NoArgs;
+      List.iter args ~f:(fun (_, ut, (arg : identifier)) ->
+          match ut with
+          | UnsizedType.UInt | UReal -> ()
+          | _ -> err (ArgType (arg.name, ut)));
+      let signatures =
+        List.filter_map (Env.find tenv id.name) ~f:(function
+          | Env.
+              { kind= `UserDefined _ | `UserDeclared _
+              ; type_= UFun (args, _, _, _) } ->
+              Some args
+          | _ -> None) in
+      if
+        List.exists signatures ~f:(fun a ->
+            not
+              (List.equal
+                 ~eq:(fun (a, t) (a', t') ->
+                   UnsizedType.equal_autodifftype a a'
+                   && UnsizedType.equal t t')
+                 a
+                 (Ast.type_of_arguments args)))
+      then err (Overloaded id.name)
+
 and check_fundef loc cf tenv return_ty id args string_params annotations body =
   verify_grad_annotation tenv return_ty id args annotations body;
+  verify_vectorize_annotation tenv return_ty id args annotations;
   List.iter args ~f:(fun (_, _, id) -> verify_identifier id);
   List.iter string_params ~f:(fun (_, id) -> verify_identifier id);
   verify_identifier id;
@@ -2564,6 +2720,18 @@ let add_userdefined_functions tenv stmts_opt =
               string_params body;
             let arg_types = Ast.type_of_arguments arguments in
             verify_fundef_overloaded loc tenv funname arg_types returntype;
+            List.iter annotations ~f:(fun (a : Annotation.t) ->
+                if a.name = "vectorize" then
+                  let density =
+                    List.exists ["_lpdf"; "_lpmf"; "_lcdf"; "_lccdf"]
+                      ~f:(fun suffix ->
+                        String.ends_with funname.name ~suffix) in
+                  vectorized_fns :=
+                    String.Map.add !vectorized_fns ~key:funname.name
+                      ~data:
+                        ( (if density then VectorizeSum
+                           else VectorizeBroadcast)
+                        , a.loc ));
             let defined =
               get_fn_decl_or_defn loc tenv funname arg_types returntype body
                 annotations in
@@ -2870,6 +3038,8 @@ let check_program_exn ~allow_undefined_functions ~stdlib_mode:stdlib
   requires_higher_order_autodiff := [];
   stdlib_mode := stdlib;
   string_helpers := String.Map.empty;
+  vectorized_fns := String.Map.empty;
+  vectorized_called := String.Set.empty;
   (* create a new type environment which has only stan-math functions, plus the
      stdlib intrinsics in --stdlib mode *)
   let tenv = Lazy.force Env.stan_math_environment in

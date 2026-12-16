@@ -38,6 +38,11 @@ val stan_math_return_type :
   -> Middle.UnsizedType.argumentlist
   -> Middle.UnsizedType.returntype option
 
+val vectorized_calls : unit -> (Middle.Location_span.t * string) list
+(** The [@vectorize] functions that a call in the last program that
+    [check_program] checked passes containers to, with the location of each
+    one's annotation. Only stanli runs such calls. *)
+
 val model_name : string ref
 (** A reference to hold the model name. Relevant for checking variable clashes
     and used in code generation. *)

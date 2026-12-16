@@ -68,6 +68,20 @@ module GradError : sig
     | FnNoBody of string
 end
 
+(** Errors in a [@vectorize] function annotation, or in a call of such a
+    function *)
+module VectorizeError : sig
+  type t =
+    | Arity of int
+    | Duplicate of Location_span.t
+    | OnSuffix of string * string
+    | NonRealReturn of UnsizedType.returntype
+    | NoArgs
+    | ArgType of string * UnsizedType.t
+    | Overloaded of string
+    | CppBackend of string
+end
+
 val to_grace :
   ?printed_filename:string -> ?code:string -> t -> 'a Grace.Diagnostic.t
 
@@ -304,3 +318,4 @@ val incompatible_return_types : Location_span.t -> Ast.incomplete -> t
 val stdlib_error : Location_span.t -> StdlibError.t -> t
 val vjp_error : Location_span.t -> VjpError.t -> t
 val grad_error : Location_span.t -> GradError.t -> t
+val vectorize_error : Location_span.t -> VectorizeError.t -> t

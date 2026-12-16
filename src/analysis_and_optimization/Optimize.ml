@@ -666,11 +666,12 @@ let function_inlining (mir : Program.Typed.t) =
         String.Map.update accum ~key:fdname ~f:(fun o ->
             Some (Option.value_map o ~default:true ~f:(fun _ -> false)))) in
   (* A function with a [@vjp] or [@grad] annotation has a custom derivative, so
-     its calls have to stay calls. So do the calls of the function that a
+     its calls have to stay calls. A [@vectorize] function's calls may pass
+     containers to its scalar arguments, which its body cannot take. So do the calls of the function that a
      [@grad] names, in the body that the typechecker wrote for it. *)
   let has_vjp Program.{fdannotations; _} =
     List.exists fdannotations ~f:(fun (a : Annotation.t) ->
-        a.name = "vjp" || a.name = "grad") in
+        a.name = "vjp" || a.name = "grad" || a.name = "vectorize") in
   let grad_fns =
     List.concat_map mir.functions_block ~f:(fun Program.{fdannotations; _} ->
         List.concat_map fdannotations ~f:(fun (a : Annotation.t) ->

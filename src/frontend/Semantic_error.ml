@@ -1374,6 +1374,63 @@ module GradError = struct
           quoted name quoted "@grad"
 end
 
+module VectorizeError = struct
+  type t =
+    | Arity of int
+    | Duplicate of Location_span.t
+    | OnSuffix of string * string
+    | NonRealReturn of UnsizedType.returntype
+    | NoArgs
+    | ArgType of string * UnsizedType.t
+    | Overloaded of string
+    | CppBackend of string
+
+  let to_grace = function
+    | Arity n ->
+        make_error "%a takes no arguments, but %d were supplied." quoted
+          "@vectorize" n
+    | Duplicate prev ->
+        make_error
+          ~labels:(context prev "First @vectorize annotation here.")
+          "A function can have at most one %a annotation." quoted "@vectorize"
+    | OnSuffix (name, reason) ->
+        make_error "%a cannot be used on %a, because %s." quoted "@vectorize"
+          quoted name reason
+    | NonRealReturn rt ->
+        make_error
+          "%a requires a function that returns %a, but this function returns \
+           %a."
+          quoted "@vectorize"
+          (expected_style UnsizedType.pp)
+          UReal
+          (actual_style UnsizedType.pp_returntype)
+          rt
+    | NoArgs ->
+        make_error "%a requires a function with at least one argument." quoted
+          "@vectorize"
+    | ArgType (name, ut) ->
+        make_error
+          ~notes:
+            [ Message.create
+                "A call can pass a container where the function takes a \
+                 scalar: the function then runs on each element." ]
+          "%a requires arguments of type int or real, but argument %a has \
+           type %a."
+          quoted "@vectorize" quoted name
+          (actual_style UnsizedType.pp)
+          ut
+    | Overloaded name ->
+        make_error
+          "A function with a %a annotation cannot be overloaded, but %a has \
+           more than one signature."
+          quoted "@vectorize" quoted name
+    | CppBackend name ->
+        make_error
+          "A call passes containers to %a, which has a %a annotation. Only \
+           stanli runs such calls; the C++ backend cannot compile them."
+          quoted name quoted "@vectorize"
+end
+
 type err =
   | TypeError of TypeError.t
   | IdentifierError of IdentifierError.t
@@ -1382,6 +1439,7 @@ type err =
   | StdlibError of StdlibError.t
   | VjpError of VjpError.t
   | GradError of GradError.t
+  | VectorizeError of VectorizeError.t
 
 type t = Location_span.t * err
 
@@ -1397,6 +1455,7 @@ let to_grace ?printed_filename ?code (loc, err) =
   | StdlibError err -> StdlibError.to_grace err
   | VjpError err -> VjpError.to_grace err
   | GradError err -> GradError.to_grace err
+  | VectorizeError err -> VectorizeError.to_grace err
 
 (* -- Constructors ---------------------------------------------------------- *)
 
@@ -1701,3 +1760,4 @@ let incompatible_return_types loc inc =
 let stdlib_error loc e = (loc, StdlibError e)
 let vjp_error loc e = (loc, VjpError e)
 let grad_error loc e = (loc, GradError e)
+let vectorize_error loc e = (loc, VectorizeError e)

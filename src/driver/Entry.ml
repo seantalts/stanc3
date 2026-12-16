@@ -150,10 +150,17 @@ let stan2mir
 let stan2cpp model_name model (flags : Flags.t) (output : other_output -> unit)
     : compilation_result =
   let open Result.Syntax in
-  let+ opt_mir =
+  let* opt_mir =
     stan2mir
       ~allowed_annotations:Stan_math_backend.Annotations.recognized_annotation
       model_name model flags output in
+  let+ () =
+    match Typechecker.vectorized_calls () with
+    | [] -> Ok ()
+    | (loc, name) :: _ ->
+        Error
+          (Errors.Semantic_error
+             (Semantic_error.vectorize_error loc (CppBackend name))) in
   let cpp =
     Lower_program.lower_program
       ~standalone_functions:(flags.functions_only || flags.standalone_functions)
