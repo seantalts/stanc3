@@ -4,10 +4,9 @@ open Middle.Program
 open Middle.Expr
 open Dataflow_types
 
+(* [pred] sees every subexpression, an [Indexed] one included. *)
 let rec expr_any pred (e : Expr.Typed.t) =
-  match e.pattern with
-  | Indexed (e, is) -> expr_any pred e || List.exists ~f:(idx_any pred) is
-  | _ -> pred e || Expr.Pattern.fold (accum_any pred) false e.pattern
+  pred e || Expr.Pattern.fold (accum_any pred) false e.pattern
 
 and idx_any pred (i : Expr.Typed.t Index.t) =
   Index.fold (accum_any pred) false i
@@ -47,10 +46,43 @@ let cannot_duplicate_expr ?(preserve_stability = false) (e : Expr.Typed.t) =
     || (preserve_stability && UnsizedType.is_autodiffable e.meta.type_) in
   expr_any pred e
 
-(* Library and user functions can throw. Operators throw only on integer
-   division by zero or on containers whose sizes differ. *)
+(* Stan Math library functions with no argument checks: they return NaN or an
+   infinity rather than throw. *)
+let is_total_stanlib_name = function
+  | "square" | "abs" | "fabs" | "exp" | "exp2" | "expm1" | "sin" | "cos"
+   |"sinh" | "cosh" | "tanh" | "atan" | "atan2" | "erf" | "erfc" | "inv_logit"
+   |"log_inv_logit" | "log1p_exp" | "Phi_approx" | "cbrt" | "floor" | "ceil"
+   |"round" | "trunc" | "fmin" | "fmax" | "fdim" | "hypot" | "step" | "is_nan"
+   |"is_inf" ->
+      true
+  | _ -> false
+
+let rec is_real_valued = function
+  | UnsizedType.UInt | UReal | UVector | URowVector | UMatrix -> true
+  | UArray t -> is_real_valued t
+  | _ -> false
+
+let is_total_stanlib_call name suffix (args : Expr.Typed.t list) =
+  match suffix with
+  | Fun_kind.FnPlain when is_total_stanlib_name name -> (
+      match args with
+      (* One container argument is mapped elementwise; two could differ in
+         size. *)
+      | [arg] -> is_real_valued arg.meta.type_
+      | args ->
+          List.for_all args ~f:(fun (a : Expr.Typed.t) ->
+              match a.meta.type_ with UInt | UReal -> true | _ -> false))
+  | _ -> false
+
+(* Library and user functions can throw, apart from the total ones above.
+   Indexing checks its bounds. Operators throw only on integer division by zero
+   or on containers whose sizes differ. *)
 let can_throw_top_expr (e : Expr.Typed.t) =
   match e.pattern with
+  | Indexed _ -> true
+  | FunApp (StanLib (name, suffix), args)
+    when is_total_stanlib_call name suffix args ->
+      false
   | FunApp ((StanLib _ | UserDefined _), _) -> true
   | FunApp (Operator (IntDivide | Modulo), _) -> true
   | FunApp (Operator Divide, args)

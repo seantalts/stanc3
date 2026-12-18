@@ -10,8 +10,18 @@ val is_position_dependent_intrinsic : string -> bool
     meaning depends on where it is called ([stanli_idx], [any_empty] or
     [include_summand]). The optimizer keeps each such call where it is. *)
 
+val is_total_stanlib_call :
+  string -> Fun_kind.suffix -> Expr.Typed.t list -> bool
+(** Whether this call of a Stan Math function can never throw: a function with
+    no argument checks, on int or real arguments or on one real-valued
+    container. *)
+
 val cannot_duplicate_expr : ?preserve_stability:bool -> ExprSet.elt -> bool
+
 val cannot_remove_expr : ExprSet.elt -> bool
+(** Whether evaluating the expression can have an effect or throw, so that
+    removing it could change the program. Indexing can throw. *)
+
 val var_declarations : ('a, 'b) Stmt.t -> string Set.Poly.t
 val num_expr_value : Expr.Typed.t -> (float * string) option
 

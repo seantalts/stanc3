@@ -4969,6 +4969,110 @@ let%expect_test "dead code elimination keeps calls that can throw" =
     }
     |}]
 
+let%expect_test "dead code elimination keeps an index that can be out of bounds"
+    =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        array[1] real y;
+        vector[1] v;
+      }
+      parameters {
+        real x;
+      }
+      model {
+        real dead = y[2];
+        real dead_v = v[2];
+        real dead_sum = y[1] + exp(x);
+        x ~ normal(0, 5);
+      }
+      |}
+  in
+  let mir = dead_code_elimination mir in
+  Fmt.str "@[<v>%a@]" (Fmt.list Stmt.Located.pp) mir.log_prob |> print_endline;
+  [%expect
+    {|
+    real x;
+    {
+      real dead;
+      dead = y[2];
+      real dead_v;
+      dead_v = v[2];
+      real dead_sum;
+      dead_sum = (y[1] + exp(x));
+      target += normal_lupdf(x, promote(0, real, data), promote(5, real, data));
+    }
+    |}]
+
+let%expect_test "O1 keeps an unread index that can be out of bounds" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        array[1] real y;
+      }
+      parameters {
+        real x;
+      }
+      model {
+        real dead = y[2];
+        x ~ normal(0, 5);
+      }
+      |}
+  in
+  let mir = optimization_suite ~settings:(level_optimizations O1) mir in
+  Fmt.str "@[<v>%a@]" (Fmt.list Stmt.Located.pp) mir.log_prob |> print_endline;
+  [%expect
+    {|
+    real x;
+    {
+      real dead;
+      dead = y[2];
+      target += normal_lupdf(x, promote(0, real, data), promote(5, real, data));
+    }
+    |}]
+
+let%expect_test "dead code elimination removes calls that cannot throw" =
+  let mir =
+    reset_and_mir_of_string
+      {|
+      data {
+        vector[2] v;
+        vector[3] w;
+      }
+      parameters {
+        real x;
+      }
+      model {
+        real a = exp(x) + square(x) * fmin(x, 1);
+        vector[2] b = inv_logit(v);
+        real c = log1p(x);
+        real d = Phi(x);
+        vector[2] e = fmin(v, w);
+        x ~ normal(0, 5);
+      }
+      |}
+  in
+  let mir = dead_code_elimination mir in
+  Fmt.str "@[<v>%a@]" (Fmt.list Stmt.Located.pp) mir.log_prob |> print_endline;
+  [%expect
+    {|
+    real x;
+    {
+      real a;
+      vector[2] b;
+      b = inv_logit(v);
+      real c;
+      c = log1p(x);
+      real d;
+      d = Phi(x);
+      vector[2] e;
+      e = fmin(v, w);
+      target += normal_lupdf(x, promote(0, real, data), promote(5, real, data));
+    }
+    |}]
+
 let%expect_test "inlining evaluates a condition with a draw once" =
   let mir =
     reset_and_mir_of_string
