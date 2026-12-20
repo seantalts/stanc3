@@ -35,6 +35,22 @@ The C++ backend compiles the synthesized helper and differentiates f's body
   $ stanc --print-cpp good.stan | grep "std::get<0>(sq_grad_0__(x"
       return std::get<0>(sq_grad_0__(x, pstream__));
 
+Density helpers preserve the propto__ template parameter and call-site forwarding
+  $ stanc --print-cpp good.stan | grep -E "my_normal_lpdf_grad_0__<propto__>|my_normal_lpdf_grad_0__\(const" -B 15 | grep -E "bool propto__|my_normal_lpdf_grad_0__"
+  template <bool propto__, typename T0__, typename T1__, typename T2__,
+  my_normal_lpdf_grad_0__(const T0__& y, const T1__& mu, const T2__& sigma,
+  // tuple(real, real, real, real) my_normal_lpdf_grad_0__(real, real, real)
+  template <bool propto__, typename T0__, typename T1__, typename T2__,
+  my_normal_lpdf_grad_0__(const T0__& y, const T1__& mu, const T2__& sigma,
+               my_normal_lpdf_grad_0__<propto__>(y, mu, sigma, pstream__));
+
+Container early returns promote by scalar type and zero arrays element-by-element
+  $ stanc --print-cpp good.stan | grep -E "promote_scalar<Eigen::|promote_scalar<std::vector|grad_zero_" | head -n 5
+        std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> grad_zero_0__ =
+          stan::model::assign(grad_zero_0__,
+            "assigning variable grad_zero_0__",
+                 grad_zero_0__);
+
 The canonical form keeps @grad and return with_grad(...)
   $ stanc --print-canonical inline.stan | sed -n '/@grad/,/}/p'
     @grad real f(real x) {

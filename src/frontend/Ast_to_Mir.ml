@@ -1052,6 +1052,13 @@ let fresh_grad_vg_name fname =
   grad_vg_counts := String.Map.add !grad_vg_counts ~key:fname ~data:(n + 1);
   Printf.sprintf "%s_grad_%d__" fname n
 
+let grad_tmp_counter : int ref = ref 0
+
+let fresh_grad_tmp_name prefix =
+  let n = !grad_tmp_counter in
+  incr grad_tmp_counter;
+  Printf.sprintf "%s_%d__" prefix n
+
 let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
   let mk_meta adlevel type_ = Expr.Typed.Meta.create ~type_ ~adlevel ~loc () in
   let mk_int n =
@@ -1062,59 +1069,87 @@ let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
     Expr.
       { pattern= FunApp (StanLib (name, FnPlain), args)
       ; meta= mk_meta DataOnly rt } in
-  let guard_dim guards dim_expr =
-    match guards with
-    | [] -> dim_expr
-    | g :: gs ->
-        let cond =
-          List.fold_left gs ~init:g ~f:(fun acc x ->
-              Expr.{pattern= EAnd (acc, x); meta= mk_meta DataOnly UInt}) in
-        Expr.
-          { pattern= TernaryIf (cond, dim_expr, mk_int 0)
-          ; meta= mk_meta DataOnly UInt } in
-  let rec go guards (ut : UnsizedType.t) (sample : Expr.Typed.t) =
-    match ut with
+  let promote_zero target_ut zero =
+    Expr.
+      { pattern= Promotion (zero, UReal, UnsizedType.AutoDiffable)
+      ; meta= mk_meta UnsizedType.AutoDiffable target_ut } in
+  let leaf_zero (leaf_ut : UnsizedType.t) (cur_sample : Expr.Typed.t) =
+    match leaf_ut with
     | UReal -> mk_zero_real
     | UVector ->
         mk_call "rep_vector"
-          [mk_zero_real; guard_dim guards (mk_call "rows" [sample] UInt)]
+          [mk_zero_real; mk_call "rows" [cur_sample] UInt]
           UVector
     | URowVector ->
         mk_call "rep_row_vector"
-          [mk_zero_real; guard_dim guards (mk_call "cols" [sample] UInt)]
+          [mk_zero_real; mk_call "cols" [cur_sample] UInt]
           URowVector
     | UMatrix ->
         mk_call "rep_matrix"
           [ mk_zero_real
-          ; guard_dim guards (mk_call "rows" [sample] UInt)
-          ; guard_dim guards (mk_call "cols" [sample] UInt) ]
+          ; mk_call "rows" [cur_sample] UInt
+          ; mk_call "cols" [cur_sample] UInt ]
           UMatrix
-    | UArray elem ->
-        let len = guard_dim guards (mk_call "size" [sample] UInt) in
-        let elem_zero =
-          match elem with
-          | UReal -> mk_zero_real
-          | _ ->
-              let non_empty =
-                Expr.
-                  { pattern=
-                      FunApp
-                        ( Operator Greater
-                        , [mk_call "size" [sample] UInt; mk_int 0] )
-                  ; meta= mk_meta DataOnly UInt } in
-              let first =
-                Expr.
-                  { pattern= Indexed (sample, [Single (mk_int 1)])
-                  ; meta= mk_meta sample.meta.adlevel elem } in
-              go (guards @ [non_empty]) elem first in
-        mk_call "rep_array" [elem_zero; len] ut
     | _ ->
         Common.ICE.internal_error "Unexpected partial type in @grad function"
         [@coverage off] in
-  let zero = go [] ut sample in
-  Expr.
-    { pattern= Promotion (zero, ut, UnsizedType.AutoDiffable)
-    ; meta= mk_meta UnsizedType.AutoDiffable ut }
+  match ut with
+  | UReal | UVector | URowVector | UMatrix ->
+      ([], promote_zero ut (leaf_zero ut sample))
+  | UArray UReal ->
+      let zero =
+        mk_call "rep_array"
+          [mk_zero_real; mk_call "size" [sample] UInt]
+          ut in
+      ([], promote_zero ut zero)
+  | UArray _ ->
+      let z_name = fresh_grad_tmp_name "grad_zero" in
+      let z_var =
+        Expr.{pattern= Var z_name; meta= mk_meta UnsizedType.AutoDiffable ut}
+      in
+      let decl =
+        Stmt.
+          { pattern=
+              Decl
+                { decl_adtype= UnsizedType.AutoDiffable
+                ; decl_type= Type.Unsized ut
+                ; decl_id= z_name
+                ; decl_annotations= []
+                ; initialize= Assign (promote_zero ut sample) }
+          ; meta= loc } in
+      let rec zero_in_place indices (cur_ut : UnsizedType.t)
+          (cur_sample : Expr.Typed.t) =
+        match cur_ut with
+        | UArray inner ->
+            let i_name = fresh_grad_tmp_name "grad_idx" in
+            let i_var =
+              Expr.{pattern= Var i_name; meta= mk_meta DataOnly UInt} in
+            let next_idx = indices @ [Index.Single i_var] in
+            let next_sample =
+              Expr.
+                { pattern= Indexed (cur_sample, [Index.Single i_var])
+                ; meta= mk_meta cur_sample.meta.adlevel inner } in
+            let body = zero_in_place next_idx inner next_sample in
+            Stmt.
+              { pattern=
+                  For
+                    { loopvar= i_name
+                    ; lower= mk_int 1
+                    ; upper= mk_call "size" [cur_sample] UInt
+                    ; body }
+              ; meta= loc }
+        | _ ->
+            Stmt.
+              { pattern=
+                  Assignment
+                    ( (Stmt.Pattern.LVariable z_name, indices)
+                    , ut
+                    , promote_zero cur_ut (leaf_zero cur_ut cur_sample) )
+              ; meta= loc } in
+      ([decl; zero_in_place [] ut sample], z_var)
+  | _ ->
+      Common.ICE.internal_error "Unexpected partial type in @grad function"
+      [@coverage off]
 
 let rewrite_grad_returns partial_samples (s : Stmt.Located.t) =
   let make_tuple (meta : Expr.Typed.Meta.t) (args : Expr.Typed.t list) =
@@ -1139,10 +1174,15 @@ let rewrite_grad_returns partial_samples (s : Stmt.Located.t) =
                ; meta= rmeta }) ->
           make_tuple rmeta args
       | Return (Some e) ->
-          let zeros =
+          let prep_lists, zeros =
             List.map partial_samples ~f:(fun (ut, sample) ->
-                grad_zero_of_partial stmt.meta ut sample) in
-          make_tuple e.meta (e :: zeros)
+                grad_zero_of_partial stmt.meta ut sample)
+            |> List.split in
+          let prep_stmts = List.concat prep_lists in
+          let ret_stmt =
+            Stmt.{pattern= make_tuple e.meta (e :: zeros); meta= stmt.meta} in
+          if List.is_empty prep_stmts then ret_stmt.pattern
+          else Stmt.Pattern.Block (prep_stmts @ [ret_stmt])
       | other -> Stmt.Pattern.map Fun.id rw other in
     Stmt.{stmt with pattern} in
   rw s
@@ -1189,11 +1229,17 @@ let trans_fun_def ud_dists (ts : Ast.typed_statement) =
           let tuple_ty = UnsizedType.UTuple (UReal :: partials) in
           let vg_body =
             Option.map raw_body ~f:(rewrite_grad_returns partial_samples) in
+          let fn_suffix = Fun_kind.(suffix_from_name funname.name) in
+          let vg_call_suffix =
+            match fn_suffix with
+            | Fun_kind.FnDist (support, _) ->
+                Fun_kind.FnDist (support, Unnormalized)
+            | s -> s in
           let vg_def =
             Program.
               { fdrt= ReturnType tuple_ty
               ; fdname= vg_name
-              ; fdsuffix= Fun_kind.FnPlain
+              ; fdsuffix= fn_suffix
               ; fdargs
               ; fdannotations= []
               ; fdbody= vg_body
@@ -1216,7 +1262,7 @@ let trans_fun_def ud_dists (ts : Ast.typed_statement) =
               (List.map (UnsizedType.UReal :: partials) ~f:(fun _ -> call_ad)) in
           let call =
             Expr.
-              { pattern= FunApp (UserDefined (vg_name, FnPlain), arg_exprs)
+              { pattern= FunApp (UserDefined (vg_name, vg_call_suffix), arg_exprs)
               ; meta=
                   Typed.Meta.create ~type_:tuple_ty ~adlevel:tuple_ad
                     ~loc:grad_ann.loc () } in
