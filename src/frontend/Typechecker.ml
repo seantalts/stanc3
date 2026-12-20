@@ -225,7 +225,9 @@ type context_flags_record =
   ; containing_function: function_indicator
   ; loop_depth: int
   ; string_params: Location_span.t String.Map.t
-        (** the [string] parameters of the enclosing --stdlib check helper *) }
+        (** the [string] parameters of the enclosing --stdlib check helper *)
+  ; grad_partials: (UnsizedType.t * identifier) list option
+        (** the differentiable parameters of the enclosing [@grad] function *) }
 
 let in_rng_function cf =
   match cf.containing_function with
@@ -252,7 +254,8 @@ let context block =
   ; in_toplevel_decl= false
   ; containing_function= NotInFunction
   ; loop_depth= 0
-  ; string_params= String.Map.empty }
+  ; string_params= String.Map.empty
+  ; grad_partials= None }
 
 let rec calculate_autodifftype cf origin ut =
   let ut, _ = UnsizedType.unwind_array_type ut in
@@ -1352,8 +1355,12 @@ and check_expression cf tenv ({emeta; expr} : Ast.untyped_expression) :
           ~type_:(UTuple (List.map ~f:type_of_expr_typed tes))
           ~loc:emeta.loc
   | FunApp ((), id, es) ->
+      if Option.is_some cf.grad_partials && String.equal id.name "with_grad" then
+        Semantic_error.grad_error id.id_loc WithGradNotInReturn |> error;
       es |> List.map ~f:ce |> check_funapp loc cf tenv ~is_cond_dist:false id
   | CondDistApp ((), id, es) ->
+      if Option.is_some cf.grad_partials && String.equal id.name "with_grad" then
+        Semantic_error.grad_error id.id_loc WithGradNotInReturn |> error;
       es |> List.map ~f:ce |> check_funapp loc cf tenv ~is_cond_dist:true id
   | Promotion _ -> .
 
@@ -1420,6 +1427,8 @@ let check_nrfn loc tenv id es =
           |> error)
 
 let check_nr_fn_app loc cf tenv id es =
+  if Option.is_some cf.grad_partials && String.equal id.name "with_grad" then
+    Semantic_error.grad_error id.id_loc WithGradNotInReturn |> error;
   if String.Map.mem id.name !string_helpers then
     Semantic_error.stdlib_error loc (StringHelperCalledWithoutStrings id.name)
     |> error;
@@ -1879,25 +1888,69 @@ let check_continue loc cf =
       ~flow_type:{(complete (CContinue loc)) with continues= true}
       ~loc
 
-let check_return loc cf tenv e =
+let check_return loc cf tenv (e : Ast.untyped_expression) =
   match cf.containing_function with
   | NotInFunction | NonReturning _ ->
       Semantic_error.expression_return_outside_returning_fn loc |> error
   | Returning (_, expected) -> (
-      let te = check_expression cf tenv e in
-      let actual = te.emeta.type_ in
-      match
-        SignatureMismatch.check_convertable_types
-          ( (* ensures our returns use local_scalar_t *)
-            UnsizedType.fill_adtype_for_type UnsizedType.AutoDiffable expected
-          , expected )
-          (te.emeta.ad_level, actual)
-      with
-      | Ok promotions ->
-          let promoted = Promotion.promote te promotions in
-          mk_typed_statement ~stmt:(Return promoted)
+      match (cf.grad_partials, e.expr) with
+      | Some partials, FunApp ((), ({name= "with_grad"; _} as wg_id), es) ->
+          let expected_arity = 1 + List.length partials in
+          let actual_arity = List.length es in
+          if actual_arity <> expected_arity then
+            Semantic_error.grad_error e.emeta.loc
+              (WithGradArity (expected_arity, actual_arity))
+            |> error;
+          let v_expr, p_exprs =
+            match es with v :: ps -> (v, ps) | [] -> assert false in
+          let promote_to target_ty (te : Ast.typed_expression) on_err =
+            match
+              SignatureMismatch.check_convertable_types
+                ( UnsizedType.fill_adtype_for_type UnsizedType.AutoDiffable
+                    target_ty
+                , target_ty )
+                (te.emeta.ad_level, te.emeta.type_)
+            with
+            | Ok promotions -> Promotion.promote te promotions
+            | _ -> Semantic_error.grad_error te.emeta.loc (on_err te.emeta.type_) |> error
+          in
+          let v_te = check_expression cf tenv v_expr in
+          let v_promoted =
+            promote_to expected v_te (fun actual -> WithGradValueType actual)
+          in
+          let promoted_partials =
+            List.mapi (List.combine partials p_exprs)
+              ~f:(fun i ((target_ty, param_id), p_expr) ->
+                let p_te = check_expression cf tenv p_expr in
+                promote_to target_ty p_te (fun actual ->
+                    WithGradPartialType (i + 1, param_id.name, target_ty, actual)))
+          in
+          let all_args = v_promoted :: promoted_partials in
+          let ad_level =
+            Ast.expr_ad_lub all_args
+            |> Option.value ~default:UnsizedType.AutoDiffable in
+          let call_expr =
+            mk_typed_expression
+              ~expr:(FunApp (StanLib FnPlain, wg_id, all_args))
+              ~ad_level ~type_:expected ~loc:e.emeta.loc in
+          mk_typed_statement ~stmt:(Return call_expr)
             ~flow_type:(complete (CReturn loc)) ~loc
-      | _ -> Semantic_error.invalid_return loc expected actual |> error)
+      | _ -> (
+          let te = check_expression cf tenv e in
+          let actual = te.emeta.type_ in
+          match
+            SignatureMismatch.check_convertable_types
+              ( (* ensures our returns use local_scalar_t *)
+                UnsizedType.fill_adtype_for_type UnsizedType.AutoDiffable
+                  expected
+              , expected )
+              (te.emeta.ad_level, actual)
+          with
+          | Ok promotions ->
+              let promoted = Promotion.promote te promotions in
+              mk_typed_statement ~stmt:(Return promoted)
+                ~flow_type:(complete (CReturn loc)) ~loc
+          | _ -> Semantic_error.invalid_return loc expected actual |> error))
 
 let check_returnvoid loc cf =
   if not (String.Map.is_empty cf.string_params) then
@@ -2339,7 +2392,6 @@ and verify_fundef_overloaded loc tenv id arg_tys rt =
 
 and get_fn_decl_or_defn loc tenv id arg_tys rt (body : Ast.untyped_statement)
     annotations =
-  let is_grad Middle.Annotation.{name; _} = name = "grad" in
   let verify_fun_annotations has_body =
     check_decl_annotations id body.smeta.loc annotations
       Annotation.(
@@ -2360,8 +2412,7 @@ and get_fn_decl_or_defn loc tenv id arg_tys rt (body : Ast.untyped_statement)
              valid annotation means the backend knows where to find the function
              definition. Invalid annotations are ignored so that they do not
              prevent the error on missing function defintion. *)
-          if verify_fun_annotations false || List.exists annotations ~f:is_grad
-          then `UserDefined id.id_loc
+          if verify_fun_annotations false then `UserDefined id.id_loc
           else `UserDeclared id.id_loc)
   | _ ->
       let _ : bool = verify_fun_annotations true in
@@ -2437,19 +2488,18 @@ and add_function tenv id type_ defined =
         :: drop_replaced_stan_math (Env.find tenv id.name))
   | _ -> Env.add tenv id.name type_ defined
 
-(** Checks a [@grad(vg)] annotation on a function [f]. [f] returns [real] and
-    has no body: Ast_to_Mir writes [return vg(x_1, ..., x_k).1;]. [vg] takes
-    exactly the arguments of [f] and returns [tuple(real, T_d1, ..., T_dm)]: the
-    value of [f], then the partial derivative of [f] with respect to each
-    argument that is neither [data] nor of an integer type, in order.
-    verify_grad_annotations checks [vg]'s definition. *)
-and verify_grad_annotation tenv return_ty (id : identifier) args annotations
+(** Checks a [@grad] annotation on a function [f]. [f] returns [real], has a
+    body, and returns its value and partial derivatives via
+    [return with_grad(v, d1, ..., dk);]. Returns the ordered list of
+    differentiable (non-[data], non-integer) parameters when [@grad] is
+    present. *)
+and verify_grad_annotation return_ty (id : identifier) args annotations
     (body : Ast.untyped_statement) =
   match
     List.filter annotations ~f:(fun (a : Annotation.t) -> a.name = "grad")
   with
-  | [] -> ()
-  | (ann : Annotation.t) :: rest -> (
+  | [] -> None
+  | (ann : Annotation.t) :: rest ->
       let err e = Semantic_error.grad_error ann.loc e |> error in
       (match rest with
       | (dup : Annotation.t) :: _ ->
@@ -2460,18 +2510,14 @@ and verify_grad_annotation tenv return_ty (id : identifier) args annotations
        with
       | Some vjp -> err (WithVjp vjp.loc)
       | None -> ());
-      let vg =
-        match ann.args with
-        | [name] when is_identifier_string name -> name
-        | [arg] -> err (NotIdentifier arg)
-        | args -> err (Arity (List.length args)) in
+      if not (List.is_empty ann.args) then err (UnexpectedArgs ann.args);
       (match Fun_kind.suffix_from_name id.name with
       | (FnTarget | FnJacobian | FnRng) as suffix ->
           err (OnSuffix (id.name, suffix))
       | FnPlain | FnDist _ -> ());
       if return_ty <> UnsizedType.ReturnType UReal then
         err (NonRealReturn return_ty);
-      if body.stmt <> Skip then err OnDefinition;
+      if body.stmt = Skip then err OnDeclaration;
       let rec real_container = function
         | UnsizedType.UReal | UVector | URowVector | UMatrix -> true
         | UArray t -> real_container t
@@ -2481,32 +2527,20 @@ and verify_grad_annotation tenv return_ty (id : identifier) args annotations
             if UnsizedType.is_discrete_type ut then None
             else if not (real_container ut) then err (ArgType (arg.name, ut))
             else if UnsizedType.is_dataonlytype ad then None
-            else Some ut) in
+            else Some (ut, arg)) in
       if List.is_empty partials then err NoDifferentiableArgs;
-      let expected_rt = UnsizedType.UTuple (UReal :: partials) in
-      let expected_args = List.map args ~f:(fun (ad, ut, _) -> (ad, ut)) in
-      let candidates = Env.find tenv vg in
-      if List.is_empty candidates then err (FnNotFound vg);
-      let user_sigs =
-        List.filter_map candidates ~f:(function
-          | Env.
-              { kind= `UserDefined _ | `UserDeclared _
-              ; type_= UFun (args, frt, _, _) } ->
-              Some (args, frt)
-          | _ -> None) in
-      if List.is_empty user_sigs then err (FnNotUserDefined vg);
-      if Fun_kind.suffix_from_name vg <> FnPlain then err (FnSuffix vg);
-      match
-        List.find_opt user_sigs ~f:(fun (args, _) ->
-            List.equal
-              ~eq:(fun (a, t) (a', t') ->
-                UnsizedType.equal_autodifftype a a' && UnsizedType.equal t t')
-              args expected_args)
-      with
-      | None -> err (FnSignature (vg, expected_args))
-      | Some (_, frt) ->
-          if frt <> ReturnType expected_rt then
-            err (FnReturn (vg, expected_rt, frt)))
+      Some partials
+
+and body_has_with_grad (s : typed_statement) =
+  match s.stmt with
+  | Return {expr= FunApp (StanLib FnPlain, {name= "with_grad"; _}, _); _} ->
+      true
+  | _ ->
+      Ast.fold_statement
+        (fun acc _ -> acc)
+        (fun acc child -> acc || body_has_with_grad child)
+        (fun acc _ -> acc)
+        false s.stmt
 
 (** Checks a [@vectorize] annotation on a function [f]: [f] returns [real],
     takes [int] and [real] arguments only, has one signature, and is a plain
@@ -2565,7 +2599,8 @@ and verify_vectorize_annotation tenv return_ty (id : identifier) args
       then err (Overloaded id.name)
 
 and check_fundef loc cf tenv return_ty id args string_params annotations body =
-  verify_grad_annotation tenv return_ty id args annotations body;
+  let grad_partials =
+    verify_grad_annotation return_ty id args annotations body in
   verify_vectorize_annotation tenv return_ty id args annotations;
   List.iter args ~f:(fun (_, _, id) -> verify_identifier id);
   List.iter string_params ~f:(fun (_, id) -> verify_identifier id);
@@ -2606,12 +2641,15 @@ and check_fundef loc cf tenv return_ty id args string_params annotations body =
       string_params=
         String.Map.of_list
           (List.map string_param_ids ~f:(fun id -> (id.name, id.id_loc)))
+    ; grad_partials
     ; containing_function=
         UnsizedType.returntype_to_type_opt return_ty
         |> Option.value_map ~default:(NonReturning kind) ~f:(fun r ->
             Returning (kind, r)) } in
   let _, checked_body = check_statement context tenv_body body in
   verify_fundef_return_tys loc return_ty checked_body;
+  if Option.is_some grad_partials && not (body_has_with_grad checked_body) then
+    Semantic_error.grad_error loc (MissingWithGrad id.name) |> error;
   let stmt =
     FunDef
       { returntype= return_ty
@@ -2833,20 +2871,9 @@ let verify_string_helpers_acyclic typed_fb =
     [fatal_error]. *)
 let verify_vjp_annotations tenv typed_fb =
   let fundefs = fundefs_of_block typed_fb in
-  (* a [@grad(vg)] function has no body and runs [vg] *)
-  let grad_fns name =
-    List.concat_map fundefs ~f:(fun (_, funname, _, annotations, _) ->
-        if String.equal funname.name name then
-          List.concat_map annotations ~f:(fun (a : Annotation.t) ->
-              if a.name = "grad" then a.args else [])
-        else []) in
   let bodies name =
     List.filter_map fundefs ~f:(fun (_, funname, _, _, body) ->
-        if
-          (String.equal funname.name name
-          || List.exists (grad_fns name) ~f:(String.equal funname.name))
-          && body.stmt <> Skip
-        then Some body
+        if String.equal funname.name name && body.stmt <> Skip then Some body
         else None) in
   (* depth-first search through the functions that [body] calls *)
   let find_reject_reachable body =
@@ -2955,45 +2982,11 @@ let verify_vjp_annotations tenv typed_fb =
             | None -> ())) in
   List.iter fundefs ~f:check_fundef
 
-(** The function that a [@grad(vg)] annotation names must have a body and no
-    [@vjp] or [@grad] annotation itself. grad_body checked the rest. *)
-let verify_grad_annotations typed_fb =
-  let fundefs = fundefs_of_block typed_fb in
-  List.iter fundefs ~f:(fun (_, _, arguments, annotations, _) ->
-      List.iter annotations ~f:(fun (ann : Annotation.t) ->
-          match (ann.name, ann.args) with
-          | "grad", [vg] -> (
-              let arg_tys =
-                List.map arguments ~f:(fun (ad, ut, _) -> (ad, ut)) in
-              let definition =
-                List.find_opt fundefs ~f:(fun (_, name, args, _, b) ->
-                    String.equal name.name vg && b.stmt <> Skip
-                    && List.equal
-                         ~eq:(fun (a, t) (a', t') ->
-                           UnsizedType.equal_autodifftype a a'
-                           && UnsizedType.equal t t')
-                         (List.map args ~f:(fun (ad, ut, _) -> (ad, ut)))
-                         arg_tys) in
-              match definition with
-              | None -> Semantic_error.grad_error ann.loc (FnNoBody vg) |> error
-              | Some (_, _, _, vg_annotations, _) -> (
-                  match
-                    List.find_opt vg_annotations ~f:(fun (a : Annotation.t) ->
-                        a.name = "vjp" || a.name = "grad")
-                  with
-                  | Some a ->
-                      Semantic_error.grad_error ann.loc
-                        (FnHasAnnotation (vg, a.name))
-                      |> error
-                  | None -> ()))
-          | _ -> ()))
-
 let check_functions_block ~allow_undefined_functions tenv stmts_opt =
   let tenv = add_userdefined_functions tenv stmts_opt in
   let _, typed_fb = check_toplevel_block Functions tenv stmts_opt in
   verify_string_helpers_acyclic typed_fb;
   verify_vjp_annotations tenv typed_fb;
-  verify_grad_annotations typed_fb;
   let error_on_undefined name funs =
     List.iter (List.rev funs) ~f:(fun f ->
         match f with

@@ -1,6 +1,6 @@
 functions {
-  tuple(real, real) f_vg(real x) { return (x, 1); }
-  @grad(f_vg)
-  real f_rng(real x);
+  @grad
+  real f_rng(real x) {
+    return with_grad(x, 1);
+  }
 }
-generated quantities { real y = f_rng(1); }

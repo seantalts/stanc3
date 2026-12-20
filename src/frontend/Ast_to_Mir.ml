@@ -1045,62 +1045,208 @@ and trans_single_assignment smeta assign_lhs assign_rhs assign_op =
         op_to_funapp op [assignee; assign_rhs] assignee.emeta.type_ in
   [{pattern= Assignment (lhs, unindexed_type, rhs); meta= smeta}]
 
-(** A function [f] with [@grad(vg)] has no body in the source (the typechecker
-    checked that), and its body is [return vg(x_1, ..., x_k).1;]: its value is
-    the first element of the tuple that [vg] returns. *)
-let grad_fun_body (annotations : Annotation.t list) arguments
-    (body : Ast.typed_statement) =
-  match
-    ( body.stmt
-    , List.find_opt annotations ~f:(fun (a : Annotation.t) -> a.name = "grad")
-    )
-  with
-  | Ast.Skip, Some {args= [vg]; loc; _} ->
-      let args =
-        List.map arguments ~f:(fun (ad_level, type_, id) ->
-            Ast.{expr= Variable id; emeta= {loc; ad_level; type_}}) in
-      let partials =
-        List.filter_map arguments ~f:(fun (ad, ut, _) ->
-            if UnsizedType.is_discrete_type ut || UnsizedType.is_dataonlytype ad
-            then None
-            else Some ut) in
-      let ad_level =
-        Ast.expr_ad_lub args |> Option.value ~default:UnsizedType.AutoDiffable
-      in
-      let call =
-        Ast.
-          { expr= FunApp (UserDefined FnPlain, {name= vg; id_loc= loc}, args)
-          ; emeta= {loc; ad_level; type_= UTuple (UReal :: partials)} } in
-      let value =
-        Ast.
-          {expr= TupleProjection (call, 1); emeta= {loc; ad_level; type_= UReal}}
-      in
-      let complete =
-        Ast.{breaks= []; continues= false; controlflow= Complete (CReturn loc)}
-      in
-      Ast.mk_typed_statement ~loc ~flow_type:complete
-        ~stmt:
-          (Block
-             [ Ast.mk_typed_statement ~loc ~flow_type:complete
-                 ~stmt:(Return value) ])
-  | _ -> body
+let grad_vg_counts : int String.Map.t ref = ref String.Map.empty
+
+let fresh_grad_vg_name fname =
+  let n = Option.value (String.Map.find_opt fname !grad_vg_counts) ~default:0 in
+  grad_vg_counts := String.Map.add !grad_vg_counts ~key:fname ~data:(n + 1);
+  Printf.sprintf "%s_grad_%d__" fname n
+
+let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
+  let mk_meta adlevel type_ = Expr.Typed.Meta.create ~type_ ~adlevel ~loc () in
+  let mk_int n =
+    Expr.{pattern= Lit (Int, Int.to_string n); meta= mk_meta DataOnly UInt} in
+  let mk_zero_real =
+    Expr.{pattern= Lit (Real, "0.0"); meta= mk_meta DataOnly UReal} in
+  let mk_call name args rt =
+    Expr.
+      { pattern= FunApp (StanLib (name, FnPlain), args)
+      ; meta= mk_meta DataOnly rt } in
+  let guard_dim guards dim_expr =
+    match guards with
+    | [] -> dim_expr
+    | g :: gs ->
+        let cond =
+          List.fold_left gs ~init:g ~f:(fun acc x ->
+              Expr.{pattern= EAnd (acc, x); meta= mk_meta DataOnly UInt}) in
+        Expr.
+          { pattern= TernaryIf (cond, dim_expr, mk_int 0)
+          ; meta= mk_meta DataOnly UInt } in
+  let rec go guards (ut : UnsizedType.t) (sample : Expr.Typed.t) =
+    match ut with
+    | UReal -> mk_zero_real
+    | UVector ->
+        mk_call "rep_vector"
+          [mk_zero_real; guard_dim guards (mk_call "rows" [sample] UInt)]
+          UVector
+    | URowVector ->
+        mk_call "rep_row_vector"
+          [mk_zero_real; guard_dim guards (mk_call "cols" [sample] UInt)]
+          URowVector
+    | UMatrix ->
+        mk_call "rep_matrix"
+          [ mk_zero_real
+          ; guard_dim guards (mk_call "rows" [sample] UInt)
+          ; guard_dim guards (mk_call "cols" [sample] UInt) ]
+          UMatrix
+    | UArray elem ->
+        let len = guard_dim guards (mk_call "size" [sample] UInt) in
+        let elem_zero =
+          match elem with
+          | UReal -> mk_zero_real
+          | _ ->
+              let non_empty =
+                Expr.
+                  { pattern=
+                      FunApp
+                        ( Operator Greater
+                        , [mk_call "size" [sample] UInt; mk_int 0] )
+                  ; meta= mk_meta DataOnly UInt } in
+              let first =
+                Expr.
+                  { pattern= Indexed (sample, [Single (mk_int 1)])
+                  ; meta= mk_meta sample.meta.adlevel elem } in
+              go (guards @ [non_empty]) elem first in
+        mk_call "rep_array" [elem_zero; len] ut
+    | _ ->
+        Common.ICE.internal_error "Unexpected partial type in @grad function"
+        [@coverage off] in
+  let zero = go [] ut sample in
+  Expr.
+    { pattern= Promotion (zero, ut, UnsizedType.AutoDiffable)
+    ; meta= mk_meta UnsizedType.AutoDiffable ut }
+
+let rewrite_grad_returns partial_samples (s : Stmt.Located.t) =
+  let make_tuple (meta : Expr.Typed.Meta.t) (args : Expr.Typed.t list) =
+    let tuple_ad =
+      UnsizedType.TupleAD
+        (List.map args ~f:(fun (e : Expr.Typed.t) -> e.meta.adlevel)) in
+    let tuple_ty =
+      UnsizedType.UTuple
+        (List.map args ~f:(fun (e : Expr.Typed.t) -> e.meta.type_)) in
+    Stmt.Pattern.Return
+      (Some
+         Expr.
+           { pattern= FunApp (CompilerInternal FnMakeTuple, args)
+           ; meta= {meta with type_= tuple_ty; adlevel= tuple_ad} }) in
+  let rec rw (stmt : Stmt.Located.t) =
+    let pattern =
+      match stmt.pattern with
+      | Return
+          (Some
+             Expr.
+               { pattern= FunApp (StanLib ("with_grad", FnPlain), args)
+               ; meta= rmeta }) ->
+          make_tuple rmeta args
+      | Return (Some e) ->
+          let zeros =
+            List.map partial_samples ~f:(fun (ut, sample) ->
+                grad_zero_of_partial stmt.meta ut sample) in
+          make_tuple e.meta (e :: zeros)
+      | other -> Stmt.Pattern.map Fun.id rw other in
+    Stmt.{stmt with pattern} in
+  rw s
 
 let trans_fun_def ud_dists (ts : Ast.typed_statement) =
   match ts.stmt with
-  | Ast.FunDef {returntype; funname; arguments; annotations; body; _} ->
-      let body = grad_fun_body annotations arguments body in
-      [ Program.
-          { fdrt= returntype
-          ; fdname= funname.name
-          ; fdsuffix= Fun_kind.(suffix_from_name funname.name)
-          ; fdargs= List.map ~f:trans_arg arguments
-          ; fdannotations= annotations
-          ; fdbody=
-              trans_stmt ud_dists
-                {transform_action= IgnoreTransform; dadlevel= AutoDiffable}
-                body
-              |> unwrap_block_or_skip
-          ; fdloc= ts.smeta.loc } ]
+  | Ast.FunDef {returntype; funname; arguments; annotations; body; _} -> (
+      let fdargs = List.map ~f:trans_arg arguments in
+      let raw_body =
+        trans_stmt ud_dists
+          {transform_action= IgnoreTransform; dadlevel= AutoDiffable}
+          body
+        |> unwrap_block_or_skip in
+      match
+        List.find_opt annotations ~f:(fun (a : Annotation.t) ->
+            a.name = "grad" && List.is_empty a.args)
+      with
+      | None ->
+          [ Program.
+              { fdrt= returntype
+              ; fdname= funname.name
+              ; fdsuffix= Fun_kind.(suffix_from_name funname.name)
+              ; fdargs
+              ; fdannotations= annotations
+              ; fdbody= raw_body
+              ; fdloc= ts.smeta.loc } ]
+      | Some grad_ann ->
+          let vg_name = fresh_grad_vg_name funname.name in
+          let partial_samples =
+            List.filter_map arguments ~f:(fun (ad, ut, (id : Ast.identifier)) ->
+                if
+                  UnsizedType.is_discrete_type ut
+                  || UnsizedType.is_dataonlytype ad
+                then None
+                else
+                  let sample =
+                    Expr.
+                      { pattern= Var id.name
+                      ; meta=
+                          Typed.Meta.create ~type_:ut ~adlevel:ad
+                            ~loc:id.id_loc () } in
+                  Some (ut, sample)) in
+          let partials = List.map partial_samples ~f:fst in
+          let tuple_ty = UnsizedType.UTuple (UReal :: partials) in
+          let vg_body =
+            Option.map raw_body ~f:(rewrite_grad_returns partial_samples) in
+          let vg_def =
+            Program.
+              { fdrt= ReturnType tuple_ty
+              ; fdname= vg_name
+              ; fdsuffix= Fun_kind.FnPlain
+              ; fdargs
+              ; fdannotations= []
+              ; fdbody= vg_body
+              ; fdloc= ts.smeta.loc } in
+          let arg_exprs =
+            List.map arguments ~f:(fun (ad, ut, (id : Ast.identifier)) ->
+                Expr.
+                  { pattern= Var id.name
+                  ; meta=
+                      Typed.Meta.create ~type_:ut ~adlevel:ad
+                        ~loc:id.id_loc () }) in
+          let call_ad =
+            List.fold_left arg_exprs ~init:UnsizedType.DataOnly
+              ~f:(fun acc (e : Expr.Typed.t) ->
+                if e.meta.adlevel = UnsizedType.AutoDiffable then
+                  UnsizedType.AutoDiffable
+                else acc) in
+          let tuple_ad =
+            UnsizedType.TupleAD
+              (List.map (UnsizedType.UReal :: partials) ~f:(fun _ -> call_ad)) in
+          let call =
+            Expr.
+              { pattern= FunApp (UserDefined (vg_name, FnPlain), arg_exprs)
+              ; meta=
+                  Typed.Meta.create ~type_:tuple_ty ~adlevel:tuple_ad
+                    ~loc:grad_ann.loc () } in
+          let value =
+            Expr.
+              { pattern= TupleProjection (call, 1)
+              ; meta=
+                  Typed.Meta.create ~type_:UReal ~adlevel:call_ad
+                    ~loc:grad_ann.loc () } in
+          let f_body =
+            Some
+              Stmt.
+                { pattern=
+                    Block [Stmt.{pattern= Return (Some value); meta= grad_ann.loc}]
+                ; meta= grad_ann.loc } in
+          let fdannotations =
+            List.map annotations ~f:(fun (a : Annotation.t) ->
+                if a.name = "grad" && List.is_empty a.args then
+                  {a with args= [vg_name]}
+                else a) in
+          let f_def =
+            Program.
+              { fdrt= returntype
+              ; fdname= funname.name
+              ; fdsuffix= Fun_kind.(suffix_from_name funname.name)
+              ; fdargs
+              ; fdannotations
+              ; fdbody= f_body
+              ; fdloc= ts.smeta.loc } in
+          [vg_def; f_def])
   | _ ->
       Common.ICE.internal_error
         "Found non-function definition statement in function block"
@@ -1206,6 +1352,7 @@ let trans_prog filename (p : Ast.typed_program) : Program.Typed.t =
               ~data:{params= Ast.fun_params arguments string_params; body}
         | _ -> acc);
   inline_depth := 0;
+  grad_vg_counts := String.Map.empty;
   let trans_stmt = trans_stmt ud_dists in
   let get_name_size (s : Ast.typed_statement) =
     match s.Ast.stmt with

@@ -47,25 +47,22 @@ module VjpError : sig
     | FnRejects of string * Location_span.t
 end
 
-(** Errors in a [@grad(vg)] function annotation *)
+(** Errors in a [@grad] function annotation or [with_grad] return *)
 module GradError : sig
   type t =
-    | Arity of int
-    | NotIdentifier of string
+    | UnexpectedArgs of string list
     | Duplicate of Location_span.t
     | WithVjp of Location_span.t
-    | OnDefinition
+    | OnDeclaration
     | OnSuffix of string * Fun_kind.suffix
     | NonRealReturn of UnsizedType.returntype
     | NoDifferentiableArgs
     | ArgType of string * UnsizedType.t
-    | FnNotFound of string
-    | FnNotUserDefined of string
-    | FnSignature of string * (UnsizedType.autodifftype * UnsizedType.t) list
-    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
-    | FnSuffix of string
-    | FnHasAnnotation of string * string
-    | FnNoBody of string
+    | MissingWithGrad of string
+    | WithGradNotInReturn
+    | WithGradArity of int * int
+    | WithGradValueType of UnsizedType.t
+    | WithGradPartialType of int * string * UnsizedType.t * UnsizedType.t
 end
 
 (** Errors in a [@vectorize] function annotation, or in a call of such a

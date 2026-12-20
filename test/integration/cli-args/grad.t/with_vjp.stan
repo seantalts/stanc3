@@ -1,8 +1,7 @@
 functions {
-  tuple(real, real) f_vg(real x) { return (x, 1); }
   real f_vjp(real x, real y, real dy) { return dy; }
-  @vjp(f_vjp) @grad(f_vg)
-  real f(real x);
+  @vjp(f_vjp) @grad
+  real f(real x) {
+    return with_grad(x, 1);
+  }
 }
-parameters { real x; }
-model { target += f(x); }

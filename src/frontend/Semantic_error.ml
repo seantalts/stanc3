@@ -1256,39 +1256,31 @@ end
 
 module GradError = struct
   type t =
-    | Arity of int
-    | NotIdentifier of string
+    | UnexpectedArgs of string list
     | Duplicate of Location_span.t
     | WithVjp of Location_span.t
-    | OnDefinition
+    | OnDeclaration
     | OnSuffix of string * Fun_kind.suffix
     | NonRealReturn of UnsizedType.returntype
     | NoDifferentiableArgs
     | ArgType of string * UnsizedType.t
-    | FnNotFound of string
-    | FnNotUserDefined of string
-    | FnSignature of string * (UnsizedType.autodifftype * UnsizedType.t) list
-    | FnReturn of string * UnsizedType.t * UnsizedType.returntype
-    | FnSuffix of string
-    | FnHasAnnotation of string * string
-    | FnNoBody of string
-
-  let pp_arg ppf (ad, ut) =
-    match ad with
-    | UnsizedType.DataOnly -> Fmt.pf ppf "data %a" UnsizedType.pp ut
-    | _ -> UnsizedType.pp ppf ut
+    | MissingWithGrad of string
+    | WithGradNotInReturn
+    | WithGradArity of int * int
+    | WithGradValueType of UnsizedType.t
+    | WithGradPartialType of int * string * UnsizedType.t * UnsizedType.t
 
   let to_grace = function
-    | Arity n ->
+    | UnexpectedArgs args ->
         make_error
-          "%a takes exactly one argument, the name of the function that \
-           returns the value and the partial derivatives, but %d were \
-           supplied."
-          quoted "@grad" n
-    | NotIdentifier s ->
-        make_error
-          "The argument of %a must be the name of a function, but found %a."
-          quoted "@grad" quoted s
+          ~notes:
+            [ Message.create
+                "Write \"@grad\" without arguments on a function with a body, \
+                 and return its value and partial derivatives with \"return \
+                 with_grad(v, d1, ..., dk);\"." ]
+          "%a takes no arguments, but %d were supplied (%s)." quoted "@grad"
+          (List.length args)
+          (String.concat ~sep:", " args)
     | Duplicate prev ->
         make_error
           ~labels:(context prev "First @grad annotation here.")
@@ -1298,14 +1290,13 @@ module GradError = struct
           ~labels:(context prev "The @vjp annotation is here.")
           "A function cannot have both a %a and a %a annotation." quoted "@grad"
           quoted "@vjp"
-    | OnDefinition ->
+    | OnDeclaration ->
         make_error
           ~notes:
             [ Message.create
-                "Declare the function without a body, for example \
-                 \"@grad(f_vg) real f(real x);\". Its value is the first \
-                 element of the tuple that the @grad function returns." ]
-          "A function with a %a annotation cannot have a body." quoted "@grad"
+                "Define the function with a body, for example \"@grad real \
+                 f(real x) { return with_grad(v, dx); }\"." ]
+          "A function with a %a annotation must have a body." quoted "@grad"
     | OnSuffix (name, suffix) ->
         let reason =
           match suffix with
@@ -1336,42 +1327,54 @@ module GradError = struct
           quoted "@grad" quoted name
           (actual_style UnsizedType.pp)
           ut
-    | FnNotFound name ->
-        make_error "Function %a for %a is not defined." quoted name quoted
-          "@grad"
-    | FnNotUserDefined name ->
-        make_error "Function %a for %a must be a user-defined function." quoted
-          name quoted "@grad"
-    | FnSignature (name, args) ->
-        make_error
-          "No overload of %a has the arguments that %a expects:@ @[(%a)@]."
-          quoted name quoted "@grad"
-          Fmt.(list ~sep:comma (expected_style pp_arg))
-          args
-    | FnReturn (name, expected, found) ->
+    | MissingWithGrad name ->
         make_error
           ~notes:
             [ Message.create
-                "The first element is the value, followed by the partial \
-                 derivative with respect to each argument that is neither data \
-                 nor an integer type, in order." ]
-          "Function %a for %a must return %a but it returns %a." quoted name
-          quoted "@grad"
+                "Return the value and partial derivatives for each non-data, \
+                 non-integer parameter in order using \"return with_grad(v, \
+                 d1, ..., dk);\"." ]
+          "%a function %a must contain at least one %a statement." quoted
+          "@grad" quoted name quoted "return with_grad(...)"
+    | WithGradNotInReturn ->
+        make_error
+          "Inside a %a function, %a can only appear directly as the expression \
+           of a %a statement: \"return with_grad(v, d1, ..., dk);\"."
+          quoted "@grad" quoted "with_grad(...)" quoted "return"
+    | WithGradArity (expected, actual) ->
+        let expected_partials = expected - 1 in
+        make_error
+          ~notes:
+            [ Message.createf
+                "The first argument is the function value, followed by one \
+                 partial derivative for each non-data, non-integer parameter \
+                 in order (%d expected)."
+                expected_partials ]
+          "%a expects %d argument%s (value plus %d partial%s), but %d were \
+           supplied."
+          quoted "with_grad" expected
+          (if expected = 1 then "" else "s")
+          expected_partials
+          (if expected_partials = 1 then "" else "s")
+          actual
+    | WithGradValueType actual ->
+        make_error
+          "The first argument (value) of %a must have type assignable to %a, \
+           but found %a."
+          quoted "with_grad"
+          (expected_style UnsizedType.pp)
+          UReal
+          (actual_style UnsizedType.pp)
+          actual
+    | WithGradPartialType (idx, param_name, expected, actual) ->
+        make_error
+          "Partial derivative %d of %a (for parameter %a) must have type \
+           assignable to %a, but found %a."
+          idx quoted "with_grad" quoted param_name
           (expected_style UnsizedType.pp)
           expected
-          (actual_style UnsizedType.pp_returntype)
-          found
-    | FnSuffix name ->
-        make_error
-          "Function %a for %a must be a plain function, without a suffix such \
-           as _lp, _rng, _lpdf or _jacobian."
-          quoted name quoted "@grad"
-    | FnHasAnnotation (name, ann) ->
-        make_error "Function %a for %a cannot have a %a annotation itself."
-          quoted name quoted "@grad" quoted ("@" ^ ann)
-    | FnNoBody name ->
-        make_error "Function %a for %a must be defined in Stan, with a body."
-          quoted name quoted "@grad"
+          (actual_style UnsizedType.pp)
+          actual
 end
 
 module VectorizeError = struct

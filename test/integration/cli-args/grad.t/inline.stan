@@ -1,9 +1,8 @@
 functions {
-  tuple(real, real) f_vg(real x) {
-    return (x ^ 2, 2 * x);
+  @grad
+  real f(real x) {
+    return with_grad(x * x, 2 * x);
   }
-  @grad(f_vg)
-  real f(real x);
   real g(real x) {
     return x ^ 2;
   }

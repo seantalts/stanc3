@@ -1,7 +1,6 @@
 functions {
-  tuple(real, real) f_vg(real x) { return (x, 1); }
-  @grad(f_vg)
-  vector f(real x);
+  @grad
+  vector f(vector x) {
+    return with_grad(x, x);
+  }
 }
-parameters { real x; }
-model { target += sum(f(x)); }
