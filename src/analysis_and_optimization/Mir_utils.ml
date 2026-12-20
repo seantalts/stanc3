@@ -561,7 +561,10 @@ let rec update_expr_ad_levels ?(keep_promotions = false) autodiffable_variables
       { pattern= FunApp (CompilerInternal FnToRef, [arg])
       ; meta= {e.meta with adlevel= arg.meta.adlevel} }
   | FunApp (CompilerInternal FnMakeTuple, l) ->
-      let l = List.map ~f:inner l in
+      let l =
+        List.map
+          ~f:(update_expr_ad_levels ~keep_promotions:true autodiffable_variables)
+          l in
       { pattern= FunApp (CompilerInternal FnMakeTuple, l)
       ; meta=
           {e.meta with adlevel= TupleAD (List.map ~f:Expr.Typed.adlevel_of l)}

@@ -1093,6 +1093,27 @@ let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
     | _ ->
         Common.ICE.internal_error "Unexpected partial type in @grad function"
         [@coverage off] in
+  let assign_zero_var (target_ut : UnsizedType.t) (rhs : Expr.Typed.t) =
+    let z_name = fresh_grad_tmp_name "grad_zero" in
+    let z_var =
+      Expr.{pattern= Var z_name; meta= mk_meta UnsizedType.AutoDiffable target_ut}
+    in
+    let decl =
+      Stmt.
+        { pattern=
+            Decl
+              { decl_adtype= UnsizedType.AutoDiffable
+              ; decl_type= Type.Unsized target_ut
+              ; decl_id= z_name
+              ; decl_annotations= []
+              ; initialize= Uninit }
+        ; meta= loc } in
+    let assign =
+      Stmt.
+        { pattern=
+            Assignment ((Stmt.Pattern.LVariable z_name, []), target_ut, rhs)
+        ; meta= loc } in
+    ([decl; assign], promote_zero target_ut z_var, z_name) in
   match ut with
   | UReal | UVector | URowVector | UMatrix ->
       ([], promote_zero ut (leaf_zero ut sample))
@@ -1103,20 +1124,7 @@ let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
           ut in
       ([], promote_zero ut zero)
   | UArray _ ->
-      let z_name = fresh_grad_tmp_name "grad_zero" in
-      let z_var =
-        Expr.{pattern= Var z_name; meta= mk_meta UnsizedType.AutoDiffable ut}
-      in
-      let decl =
-        Stmt.
-          { pattern=
-              Decl
-                { decl_adtype= UnsizedType.AutoDiffable
-                ; decl_type= Type.Unsized ut
-                ; decl_id= z_name
-                ; decl_annotations= []
-                ; initialize= Assign (promote_zero ut sample) }
-          ; meta= loc } in
+      let init_stmts, z_var, z_name = assign_zero_var ut sample in
       let rec zero_in_place indices (cur_ut : UnsizedType.t)
           (cur_sample : Expr.Typed.t) =
         match cur_ut with
@@ -1144,9 +1152,9 @@ let grad_zero_of_partial loc (ut : UnsizedType.t) (sample : Expr.Typed.t) =
                   Assignment
                     ( (Stmt.Pattern.LVariable z_name, indices)
                     , ut
-                    , promote_zero cur_ut (leaf_zero cur_ut cur_sample) )
+                    , leaf_zero cur_ut cur_sample )
               ; meta= loc } in
-      ([decl; zero_in_place [] ut sample], z_var)
+      (init_stmts @ [zero_in_place [] ut sample], z_var)
   | _ ->
       Common.ICE.internal_error "Unexpected partial type in @grad function"
       [@coverage off]

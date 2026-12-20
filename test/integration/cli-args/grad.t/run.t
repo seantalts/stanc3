@@ -46,10 +46,11 @@ Density helpers preserve the propto__ template parameter and call-site forwardin
 
 Container early returns promote by scalar type and zero arrays element-by-element
   $ stanc --print-cpp good.stan | grep -E "promote_scalar<Eigen::|promote_scalar<std::vector|grad_zero_" | head -n 5
-        std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> grad_zero_0__ =
+        std::vector<Eigen::Matrix<local_scalar_t__,-1,1>> grad_zero_0__;
+        stan::model::assign(grad_zero_0__, av,
+          "assigning variable grad_zero_0__");
           stan::model::assign(grad_zero_0__,
             "assigning variable grad_zero_0__",
-                 grad_zero_0__);
 
 The canonical form keeps @grad and return with_grad(...)
   $ stanc --print-canonical inline.stan | sed -n '/@grad/,/}/p'
