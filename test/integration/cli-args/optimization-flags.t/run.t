@@ -16,31 +16,33 @@ Inlining turned off at O1: the call stays, the dead store is removed.
 Unknown pass names are rejected
   $ stanc -fnot-a-pass inline.stan 2>&1
   Usage: %%NAME%% [--help] [OPTION]… [MODEL_FILE]
-  %%NAME%%: option -f: invalid value not-a-pass, expected one of inlining,
-            no-inlining, static-loop-unrolling, no-static-loop-unrolling,
-            one-step-loop-unrolling, no-one-step-loop-unrolling,
-            vectorize-loops, no-vectorize-loops, list-collapsing,
-            no-list-collapsing, block-fixing, no-block-fixing,
-            constant-propagation, no-constant-propagation,
-            expression-propagation, no-expression-propagation,
-            copy-propagation, no-copy-propagation, dead-code-elimination,
-            no-dead-code-elimination, partial-evaluation,
-            no-partial-evaluation, lazy-code-motion, no-lazy-code-motion,
-            ad-levels, no-ad-levels, preserve-stability, no-preserve-stability,
-            soa or no-soa
+  %%NAME%%: option '-f': invalid value 'not-a-pass', expected one of
+            'inlining', 'no-inlining', 'static-loop-unrolling',
+            'no-static-loop-unrolling', 'one-step-loop-unrolling',
+            'no-one-step-loop-unrolling', 'vectorize-loops',
+            'no-vectorize-loops', 'list-collapsing', 'no-list-collapsing',
+            'block-fixing', 'no-block-fixing', 'constant-propagation',
+            'no-constant-propagation', 'expression-propagation',
+            'no-expression-propagation', 'copy-propagation',
+            'no-copy-propagation', 'dead-code-elimination',
+            'no-dead-code-elimination', 'partial-evaluation',
+            'no-partial-evaluation', 'lazy-code-motion', 'no-lazy-code-motion',
+            'ad-levels', 'no-ad-levels', 'preserve-stability',
+            'no-preserve-stability', 'soa' or 'no-soa'
   [124]
   $ stanc -fno-not-a-pass inline.stan 2>&1
   Usage: %%NAME%% [--help] [OPTION]… [MODEL_FILE]
-  %%NAME%%: option -f: invalid value no-not-a-pass, expected one of inlining,
-            no-inlining, static-loop-unrolling, no-static-loop-unrolling,
-            one-step-loop-unrolling, no-one-step-loop-unrolling,
-            vectorize-loops, no-vectorize-loops, list-collapsing,
-            no-list-collapsing, block-fixing, no-block-fixing,
-            constant-propagation, no-constant-propagation,
-            expression-propagation, no-expression-propagation,
-            copy-propagation, no-copy-propagation, dead-code-elimination,
-            no-dead-code-elimination, partial-evaluation,
-            no-partial-evaluation, lazy-code-motion, no-lazy-code-motion,
-            ad-levels, no-ad-levels, preserve-stability, no-preserve-stability,
-            soa or no-soa
+  %%NAME%%: option '-f': invalid value 'no-not-a-pass', expected one of
+            'inlining', 'no-inlining', 'static-loop-unrolling',
+            'no-static-loop-unrolling', 'one-step-loop-unrolling',
+            'no-one-step-loop-unrolling', 'vectorize-loops',
+            'no-vectorize-loops', 'list-collapsing', 'no-list-collapsing',
+            'block-fixing', 'no-block-fixing', 'constant-propagation',
+            'no-constant-propagation', 'expression-propagation',
+            'no-expression-propagation', 'copy-propagation',
+            'no-copy-propagation', 'dead-code-elimination',
+            'no-dead-code-elimination', 'partial-evaluation',
+            'no-partial-evaluation', 'lazy-code-motion', 'no-lazy-code-motion',
+            'ad-levels', 'no-ad-levels', 'preserve-stability',
+            'no-preserve-stability', 'soa' or 'no-soa'
   [124]

@@ -25,7 +25,14 @@ let recognized_annotation a args target =
       (* the typechecker checks the argument; the C++ backend differentiates
          the generated/original body as usual *)
       match target with
-      | Function _ -> Ok ()
+      | Function {has_body= true; _} -> Ok ()
+      | Function {has_body= false; _} ->
+          Error
+            (Some
+               (fun ppf () ->
+                 Fmt.pf ppf
+                   "Annotation '%@%s' can only be applied to functions with a                     body."
+                   a))
       | Variable {type_; _} ->
           Error
             (Some

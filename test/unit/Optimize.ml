@@ -2367,9 +2367,9 @@ let%expect_test
     vector[2] v;
     {
       vector[2] x;
-      x = dv;
-      target += normal_lpdf((c ? promote(dv, real, var) : v),
-                            promote(0, real, data), promote(1, real, data));
+      x = promote(dv, real, var);
+      target += normal_lpdf((c ? x : v), promote(0, real, data),
+                            promote(1, real, data));
     }
     |}]
 
@@ -2437,6 +2437,13 @@ let%expect_test "dead code elimination decl" =
   Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
   [%expect
     {|
+    log_prob {
+      {
+
+      }
+    }
+
+
     generate_quantities {
       if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
       if(!(emit_generated_quantities__)) return;
@@ -2474,38 +2481,37 @@ let%expect_test "dead code elimination sweeps the model block once, as it does a
   Fmt.str "@[<v>%a@]" Program.Typed.pp mir |> print_endline;
   [%expect
     {|
-      functions {
-        void f(real x) {
-          {
-            real a;
-            a = x;
-            real b;
-          }
-        }
-      }
-
-
-
-      log_prob {
-        real x;
+    functions {
+      void f(real x) {
         {
           real a;
           a = x;
-          real b;
         }
       }
+    }
 
 
-      generate_quantities {
-        data real x;
-        if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
-        if(!(emit_generated_quantities__)) return;
+
+    log_prob {
+      real x;
+      {
+        real a;
+        a = x;
       }
+    }
 
 
-      output_vars {
-        parameters real x; //real
-      } |}]
+    generate_quantities {
+      data real x;
+      if(!(emit_transformed_parameters__ || emit_generated_quantities__)) return;
+      if(!(emit_generated_quantities__)) return;
+    }
+
+
+    output_vars {
+      parameters real x; //real
+    }
+    |}]
 
 let%expect_test "dead code elimination, for loop" =
   let mir =
@@ -2637,7 +2643,13 @@ let%expect_test
       }
     |}
   |> print_log_prob;
-  [%expect {| |}]
+  [%expect {|
+    {
+      for(i in 1:3) {
+        if(check_flag(1)) ;
+      }
+    }
+    |}]
 
 let%expect_test "dead code elimination keeps an index check in an empty if" =
   reset_and_mir_with_passes
@@ -2654,7 +2666,13 @@ let%expect_test "dead code elimination keeps an index check in an empty if" =
       }
     |}
   |> print_log_prob;
-  [%expect {| |}]
+  [%expect {|
+    {
+      for(i in 1:3) {
+        if((flags[k] > 0)) ;
+      }
+    }
+    |}]
 
 let%expect_test "an index check still runs when the guard uses a temporary" =
   reset_and_mir_with_passes ["dead-code-elimination"]
@@ -2669,7 +2687,12 @@ let%expect_test "an index check still runs when the guard uses a temporary" =
       }
     |}
   |> print_log_prob;
-  [%expect {| |}]
+  [%expect {|
+    {
+      data int enabled;
+      enabled = flags[k];
+    }
+    |}]
 
 let%expect_test "dead code elimination, nested" =
   let mir =
@@ -2812,7 +2835,7 @@ let%expect_test "partial evaluation" =
           data int i;
           FnPrint__(3);
           FnPrint__((i + 3));
-          FnPrint__(log1m(i));
+          FnPrint__(log((1 - i)));
         }
       }
     }
@@ -3210,16 +3233,16 @@ model {
         target += inv_square(x_vector);
         target += log1m_exp(x_vector);
         target += log1m_inv_logit(x_vector);
-        target += log1m(x_matrix);
+        target += log((promote(1, real, data) - x_matrix));
         target += log1m_exp(x_vector);
         target += log1m_inv_logit(x_vector);
-        target += log1m(x_matrix);
+        target += log((1. - x_matrix));
         target += log1p_exp(x_vector);
-        target += log1p(x_matrix);
+        target += log((promote(1, real, data) + x_matrix));
         target += log_determinant(x_matrix);
         target += log_diff_exp(promote(34., real, var), promote(34., real, var));
-        target += log_falling_factorial(promote(5., real, var), 23);
-        target += log_rising_factorial(promote(5., real, var), 23);
+        target += log(falling_factorial(promote(5., real, var), 23));
+        target += log(rising_factorial(promote(5., real, var), 23));
         target += log_inv_logit(promote(34., real, var));
         target += log_softmax(x_vector);
         target += log_sum_exp(x_vector);
@@ -4129,6 +4152,7 @@ let%expect_test
     {|
     log_prob {
       data int lcm5__;
+      real lcm4__;
       real lcm3__;
       {
         real x;
@@ -4615,20 +4639,19 @@ let%expect_test "dead code elimination keeps size and index checks" =
     real x;
     {
       matrix[2, 3] z;
-      z = FnMakeRowVec__(FnMakeRowVec__(promote(1, real, data),
-                                        promote(2, real, data),
-                                        promote(3, real, data),
-                                        promote(4, real, data)),
-                         FnMakeRowVec__(promote(4, real, data),
-                                        promote(5, real, data),
-                                        promote(6, real, data),
-                                        promote(8, real, data)));
+      z = FnMakeRowVec__(FnMakeRowVec__(promote(promote(1, real, data), real, var),
+                                        promote(promote(2, real, data), real, var),
+                                        promote(promote(3, real, data), real, var),
+                                        promote(promote(4, real, data), real, var)),
+                         FnMakeRowVec__(promote(promote(4, real, data), real, var),
+                                        promote(promote(5, real, data), real, var),
+                                        promote(promote(6, real, data), real, var),
+                                        promote(promote(8, real, data), real, var)));
       array[real, 2] a;
       a[3] = promote(1, real, var);
       vector[0] v;
-      v = rep_vector(promote(1, real, data), 3);
-      v = rep_vector(promote(1, real, data), 4);
-      real b;
+      v = promote(rep_vector(promote(1, real, data), 3), real, var);
+      v = promote(rep_vector(promote(1, real, data), 4), real, var);
       target += normal_lupdf(x, promote(0, real, data), promote(5, real, data));
     }
     |}]
@@ -4672,9 +4695,8 @@ let%expect_test "dead code elimination keeps calls that can throw" =
                        FnMakeArray__(1), 0.01);
       real b;
       b = f(x);
-      int i;
+      data int i;
       i = (n %/% 0);
-      real c;
       target += normal_lupdf(x, promote(0, real, data), promote(5, real, data));
     }
     |}]

@@ -12,7 +12,7 @@ Unknown annotations warn and registered ones do not
       = This will be ignored by the compiler.
 
   $ stanc --allow-undefined --print-cpp latent_fn.stan > /dev/null
-  warning: Unsupported annotation '@latent' for type (real) => real.
+  warning: Annotation '@latent' can only be applied to variables.
       ┌─ latent_fn.stan:2:3
     1 │  functions {
     2 │    @latent real f(real x);
