@@ -219,10 +219,22 @@ and check_compatible_arguments depth typs args2 :
               else Error (ArgError (i + 1, DataOnlyError)))
       |> Result.all
 
+let rec align_int_ad expected_ad actual_ad ty =
+  match (expected_ad, actual_ad, ty) with
+  | UnsizedType.DataOnly, UnsizedType.AutoDiffable, UnsizedType.UInt ->
+      UnsizedType.DataOnly
+  | _, _, UnsizedType.UArray t -> align_int_ad expected_ad actual_ad t
+  | TupleAD e_ads, TupleAD a_ads, UTuple ts
+    when List.length e_ads = List.length ts
+         && List.length a_ads = List.length ts ->
+      TupleAD (List.map3 ~f:align_int_ad e_ads a_ads ts)
+  | _, ad, _ -> ad
+
 let check_convertable_types (expected_ad, expected) (actual_ad, actual) =
   match check_same_type 0 expected actual with
   | Ok p when UnsizedType.is_dataonlytype expected_ad -> Ok p
   | Ok _ ->
+      let actual_ad = align_int_ad expected_ad actual_ad expected in
       Ok
         (Promotion.get_type_promotion_exn (expected_ad, expected)
            (actual_ad, actual))

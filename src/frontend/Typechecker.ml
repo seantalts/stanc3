@@ -364,9 +364,6 @@ let check_ternary_if loc pe te fe =
     , expr_ad_lub [pe; te; fe] )
   with
   | UInt, Some type_, Some ad_level when not (UnsizedType.is_fun_type type_) ->
-      let ad_level =
-        if UnsizedType.is_int_type type_ then UnsizedType.DataOnly
-        else ad_level in
       mk_typed_expression
         ~expr:
           (TernaryIf (pe, promote te type_ ad_level, promote fe type_ ad_level))
@@ -426,9 +423,6 @@ let check_binop loc op le re =
   let rt = [le; re] |> get_arg_types |> operator_stan_math_return_type op in
   match (rt, expr_ad_lub [le; re]) with
   | Some (ReturnType type_, [p1; p2]), Some ad_level ->
-      let ad_level =
-        if UnsizedType.is_int_type type_ then UnsizedType.DataOnly
-        else ad_level in
       mk_typed_expression
         ~expr:(BinOp (Promotion.promote le p1, op, Promotion.promote re p2))
         ~ad_level ~type_ ~loc
@@ -440,12 +434,9 @@ let check_prefixop loc op te =
   let rt = operator_stan_math_return_type op [arg_type te] in
   match rt with
   | Some (ReturnType type_, _) ->
-      let ad_level =
-        if UnsizedType.is_int_type type_ then UnsizedType.DataOnly
-        else te.emeta.ad_level in
       mk_typed_expression
         ~expr:(PrefixOp (op, te))
-        ~ad_level ~type_ ~loc
+        ~ad_level:te.emeta.ad_level ~type_ ~loc
   | _ -> Semantic_error.illtyped_prefix_op loc op te.emeta.type_ |> error
 
 let check_postfixop loc op te =
