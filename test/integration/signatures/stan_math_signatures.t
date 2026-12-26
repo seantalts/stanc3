@@ -755,7 +755,9 @@ Display all Stan math signatures exposed in the language
   bernoulli_logit_glm_lpmf(array[] int, row_vector, vector, vector) => real
   bernoulli_logit_glm_lpmf(array[] int, matrix, real, vector) => real
   bernoulli_logit_glm_lpmf(array[] int, matrix, vector, vector) => real
+  bernoulli_logit_glm_rng(row_vector, real, vector) => array[] int
   bernoulli_logit_glm_rng(row_vector, vector, vector) => array[] int
+  bernoulli_logit_glm_rng(matrix, real, vector) => array[] int
   bernoulli_logit_glm_rng(matrix, vector, vector) => array[] int
   bernoulli_logit_lpmf(int, real) => real
   bernoulli_logit_lpmf(int, vector) => real
@@ -12747,6 +12749,7 @@ Display all Stan math signatures exposed in the language
   map_rect((vector, vector, data array[] real, data array[] int) => vector, vector, array[] vector, array[,] real, array[,] int) => vector
   matrix_exp(matrix) => matrix
   matrix_exp_multiply(matrix, matrix) => matrix
+  matrix_normal_prec_rng(matrix, matrix, matrix) => matrix
   matrix_power(matrix, int) => matrix
   max(int, int) => int
   max(vector) => real
@@ -13049,6 +13052,10 @@ Display all Stan math signatures exposed in the language
   multi_normal_prec_lpdf(array[] row_vector, row_vector, matrix) => real
   multi_normal_prec_lpdf(array[] row_vector, array[] vector, matrix) => real
   multi_normal_prec_lpdf(array[] row_vector, array[] row_vector, matrix) => real
+  multi_normal_prec_rng(vector, matrix) => vector
+  multi_normal_prec_rng(row_vector, matrix) => vector
+  multi_normal_prec_rng(array[] vector, matrix) => array[] vector
+  multi_normal_prec_rng(array[] row_vector, matrix) => array[] vector
   multi_normal_rng(vector, matrix) => vector
   multi_normal_rng(row_vector, matrix) => vector
   multi_normal_rng(array[] vector, matrix) => array[] vector

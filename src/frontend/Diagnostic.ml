@@ -16,7 +16,12 @@ let get_context code Middle.Location.{filename; included_from; _} =
           In_channel.with_open_bin filename In_channel.input_all
       | InMemory m ->
           (* Or, we know we can find it in the map *)
-          String.Map.find filename m)
+          String.Map.find filename m
+      | Resolver resolve -> (
+          match String.Map.find_opt filename !Include_files.resolved_cache with
+          | Some s -> s
+          | None -> (
+              match resolve filename with Some s -> s | None -> "")))
 
 (* Tab alignment hack, c.f. https://github.com/johnyob/grace/issues/83. Every
    range of a diagnostic asks for its file again, so the last few results are

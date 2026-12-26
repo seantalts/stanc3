@@ -6,7 +6,7 @@ type styled_text = (unit, Format.formatter, unit) format
 type err =
   | Lexing
   | UnexpectedEOF
-  | Include of (string * string option)
+  | Include of (string * string option * string option)
   | Parsing of styled_text
 
 type t = Middle.Location_span.t * err
@@ -114,7 +114,7 @@ let to_grace ?printed_filename ?code ((loc, err) : t) =
           | None -> (message, message) in
         ( (fun ppf -> pp_styled_text ppf summary)
         , [(fun ppf -> pp_styled_text ppf note)] )
-    | Include (message, note) ->
+    | Include (message, note, _) ->
         ( Message.createf "%s@." message
         , Option.map ~f:Message.create note |> Option.to_list )
     | Lexing -> (Message.createf "Invalid character found.@.", [])
@@ -124,11 +124,19 @@ let to_grace ?printed_filename ?code ((loc, err) : t) =
 exception ParserException of styled_text * Middle.Location_span.t
 exception UnexpectedEOF of Middle.Location_span.t
 exception UnexpectedCharacter of Middle.Location_span.t
-exception IncludeError of string * string option * Middle.Location_span.t
+exception IncludeError of
+  string * string option * string option * Middle.Location_span.t
 
 let unexpected_eof loc = raise (UnexpectedEOF loc)
 let unexpected_character loc = raise (UnexpectedCharacter loc)
-let include_error ?note msg loc = raise (IncludeError (msg, note, loc))
+
+let include_error ?note ?missing_file msg loc =
+  raise (IncludeError (msg, note, missing_file, loc))
+
+let missing_include = function
+  | _, Include (_, _, missing_file) -> missing_file
+  | _ -> None
+
 let parse_error msg loc = raise (ParserException (msg, loc))
 
 let try_with f =
@@ -136,7 +144,8 @@ let try_with f =
   | ParserException (msg, loc) -> Error (loc, Parsing msg)
   | UnexpectedEOF loc -> Error (loc, UnexpectedEOF)
   | UnexpectedCharacter loc -> Error (loc, Lexing)
-  | IncludeError (msg, note, loc) -> Error (loc, Include (msg, note))
+  | IncludeError (msg, note, missing_file, loc) ->
+      Error (loc, Include (msg, note, missing_file))
 
 module Tests = struct
   (** tip: view this file using `cat` to see the styling in the test output *)

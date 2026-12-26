@@ -14,6 +14,8 @@ val to_grace :
 
 val unexpected_eof : Middle.Location_span.t -> 'a
 val unexpected_character : Middle.Location_span.t -> 'a
-val include_error : ?note:string -> string -> Middle.Location_span.t -> 'a
+val include_error :
+  ?note:string -> ?missing_file:string -> string -> Middle.Location_span.t -> 'a
+val missing_include : t -> string option
 val parse_error : styled_text -> Middle.Location_span.t -> 'a
 val try_with : (unit -> 'a) -> ('a, t) result

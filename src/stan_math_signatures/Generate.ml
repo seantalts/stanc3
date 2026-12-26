@@ -802,6 +802,16 @@ let () =
     , [URowVector; UVector; UVector]
     , AoS );
   add_unqualified
+    ( "bernoulli_logit_glm_rng"
+    , ReturnType (UArray UInt)
+    , [UMatrix; UReal; UVector]
+    , AoS );
+  add_unqualified
+    ( "bernoulli_logit_glm_rng"
+    , ReturnType (UArray UInt)
+    , [URowVector; UReal; UVector]
+    , AoS );
+  add_unqualified
     ( "binomial_logit_glm_lpmf"
     , ReturnType UReal
     , [UArray UInt; UArray UInt; UMatrix; UVector; UVector]
@@ -1732,6 +1742,22 @@ let () =
     , ReturnType (UArray UVector)
     , [UArray URowVector; UMatrix]
     , AoS );
+  add_unqualified
+    ("multi_normal_prec_rng", ReturnType UVector, [UVector; UMatrix], AoS);
+  add_unqualified
+    ( "multi_normal_prec_rng"
+    , ReturnType (UArray UVector)
+    , [UArray UVector; UMatrix]
+    , AoS );
+  add_unqualified
+    ("multi_normal_prec_rng", ReturnType UVector, [URowVector; UMatrix], AoS);
+  add_unqualified
+    ( "multi_normal_prec_rng"
+    , ReturnType (UArray UVector)
+    , [UArray URowVector; UMatrix]
+    , AoS );
+  add_unqualified
+    ("matrix_normal_prec_rng", ReturnType UMatrix, [UMatrix; UMatrix; UMatrix], AoS);
   add_unqualified
     ("multi_normal_cholesky_rng", ReturnType UVector, [UVector; UMatrix], AoS);
   add_unqualified

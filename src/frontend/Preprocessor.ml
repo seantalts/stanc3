@@ -65,6 +65,7 @@ let init buf filename =
   Dynarray.clear locations_map;
   Queue.clear comments;
   included_files := [];
+  Include_files.clear_resolved_cache ();
   Stack.clear include_stack;
   Stack.push buf include_stack;
   new_file_start_position buf filename None
@@ -86,8 +87,8 @@ let restore_prior_lexbuf () =
   lexer_pos_logger old_lexbuf.lex_curr_p;
   old_lexbuf
 
-let include_error ?note msg =
-  Syntax_error.include_error ?note msg (current_location ())
+let include_error ?note ?missing_file msg =
+  Syntax_error.include_error ?note ?missing_file msg (current_location ())
 
 let find_include_fs lookup_paths fname =
   let rec loop paths =
@@ -100,14 +101,13 @@ let find_include_fs lookup_paths fname =
             Fmt.(str "@[Current include paths: %a@]" (list ~sep:comma string))
               lookup_paths in
         let message = Fmt.str "Could not find include file '%s'." fname in
-        include_error ~note message
+        include_error ~note ~missing_file:fname message
     | path :: rest_of_paths -> (
         try
           let full_path = path ^ "/" ^ fname in
-          let ic = In_channel.open_bin full_path in
-          let lexbuf = Lexing.from_channel ic in
-          Gc.finalise (fun _ -> In_channel.close_noerr ic) lexbuf;
-          (lexbuf, full_path)
+          let content =
+            In_channel.with_open_bin full_path In_channel.input_all in
+          (Lexing.from_string content, full_path)
         with _ -> loop rest_of_paths) in
   loop lookup_paths
 
@@ -125,13 +125,29 @@ let find_include_inmemory map fname =
               (list ~sep:comma string))
             keys in
       let message = Fmt.str "Could not find include file '%s'." fname in
-      include_error ~note message
+      include_error ~note ~missing_file:fname message
   | Some s -> (Lexing.from_string s, fname)
+
+let find_include_resolver resolve fname =
+  match String.Map.find_opt fname !Include_files.resolved_cache with
+  | Some s -> (Lexing.from_string s, fname)
+  | None -> (
+      match resolve fname with
+      | Some s ->
+          Include_files.resolved_cache :=
+            String.Map.add !Include_files.resolved_cache ~key:fname ~data:s;
+          (Lexing.from_string s, fname)
+      | None ->
+          let note =
+            Fmt.str "@[stanc could not resolve include file '%s'.@]" fname in
+          let message = Fmt.str "Could not find include file '%s'." fname in
+          include_error ~note ~missing_file:fname message)
 
 let find_include fname =
   match !Include_files.include_provider with
   | FileSystemPaths lookup_paths -> find_include_fs lookup_paths fname
   | InMemory map -> find_include_inmemory map fname
+  | Resolver resolve -> find_include_resolver resolve fname
 
 let try_get_new_lexbuf fname =
   let new_lexbuf =
